@@ -1,0 +1,24 @@
+{
+  "note": "Exact params PrismExecuteRequest.toParams() sends. The Dart test prism_contract_test.dart builds the same map from the widget-side request and compares it byte-for-byte with this file; tests/tui_gateway/test_prism_execute_client_contract.py validates it against PrismExecuteParams, the schema the gateway applies before the handler. Keep both in sync.",
+  "params": {
+    "mode_id": "universal",
+    "input": "Проверка контракта",
+    "session_id": "stored-1",
+    "runtime_session_id": "runtime-1",
+    "execution_id": "exec-1",
+    "capabilities": [],
+    "workspace": {
+      "workspace_root": "/tmp/prism-contract"
+    },
+    "attachments": [
+      {
+        "path": "/tmp/diagram.png",
+        "filename": "diagram.png",
+        "size": 2048,
+        "mime_type": "image/png"
+      }
+    ],
+    "action_id": "plan",
+    "reasoning_level": "xhigh"
+  }
+}

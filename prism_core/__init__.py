@@ -1,0 +1,117 @@
+"""Minimal Prism shared-core contracts."""
+
+from .routing import ModeRouter
+from .gateway import GatewayResult, GatewayStatus, GatewayUsage, ModelGateway, ModelGatewayAdapter, StreamingMetadata
+from .tools import CapabilityResolution, CapabilityState, PolicyToolExecutor, PrismToolExecutor, ToolResult, resolve_capability
+from .plan import PlanOutcome, PlanPhase, PrismPlan, VerificationError
+from .session import PrismSessionAdapter, PrismSessionMetadata
+from .universal import Handoff, UniversalCheckout, UniversalReceipt, UniversalResponse
+from .coder import ApprovalRequest, CoderCheckout, CoderResponse
+from .automation import (
+    ActionKind, ApprovalBinding, ApprovalStatus, AutomationAction, AutomationPlan,
+    AutomationReceipt, AutomationResult, AutomationRunner, AutomationStatus,
+    AutomationValidationError, RecoveryStatus, RiskLevel, VerificationStatus,
+)
+from .documents import (
+    DocumentArtifact,
+    DocumentFormat,
+    DocumentOperation,
+    DocumentValidationError,
+    DocumentsResponse,
+    DocumentsService,
+)
+from .contracts import (
+    AccessDecision,
+    ApprovalPolicy,
+    Capability,
+    MemoryPolicy,
+    ModeDefinition,
+    ModeId,
+    ModeRequest,
+    ModeResult,
+    ResultStatus,
+    UnknownModeError,
+    ValidationError,
+)
+from .actions import (
+    ACTIONS_BY_MODE,
+    ModeAction,
+    UnknownActionError,
+    action_catalog_payload,
+    actions_for_mode,
+    resolve_action,
+)
+from .terminal_policy import (
+    TerminalCommandClass,
+    classify_terminal_command,
+    command_requires_approval,
+    is_read_only_command,
+)
+
+__all__ = [
+    "ACTIONS_BY_MODE",
+    "DocumentArtifact",
+    "DocumentFormat",
+    "DocumentOperation",
+    "DocumentValidationError",
+    "DocumentsResponse",
+    "DocumentsService",
+    "ActionKind",
+    "ApprovalRequest",
+    "ApprovalBinding",
+    "ApprovalStatus",
+    "ApprovalPolicy",
+    "Capability",
+    "CapabilityResolution",
+    "CapabilityState",
+    "CoderCheckout",
+    "CoderResponse",
+    "AutomationAction",
+    "AutomationPlan",
+    "AutomationReceipt",
+    "AutomationResult",
+    "AutomationRunner",
+    "AutomationStatus",
+    "AutomationValidationError",
+    "GatewayResult",
+    "GatewayStatus",
+    "GatewayUsage",
+    "Handoff",
+    "MemoryPolicy",
+    "ModeAction",
+    "ModeDefinition",
+    "ModeRouter",
+    "ModeId",
+    "ModeRequest",
+    "ModeResult",
+    "ModelGateway",
+    "ModelGatewayAdapter",
+    "PolicyToolExecutor",
+    "PlanOutcome",
+    "PlanPhase",
+    "PrismPlan",
+    "PrismSessionAdapter",
+    "PrismSessionMetadata",
+    "PrismToolExecutor",
+    "ResultStatus",
+    "RecoveryStatus",
+    "RiskLevel",
+    "StreamingMetadata",
+    "TerminalCommandClass",
+    "ToolResult",
+    "UniversalCheckout",
+    "UniversalReceipt",
+    "UniversalResponse",
+    "VerificationStatus",
+    "action_catalog_payload",
+    "actions_for_mode",
+    "classify_terminal_command",
+    "command_requires_approval",
+    "is_read_only_command",
+    "resolve_action",
+    "resolve_capability",
+    "UnknownActionError",
+    "UnknownModeError",
+    "ValidationError",
+    "VerificationError",
+]

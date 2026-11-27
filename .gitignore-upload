@@ -1,0 +1,81 @@
+# .gitignore для репозитория исходников Prism Agent
+# В репозиторий попадает только код, тесты и документация.
+
+# --- системное ---
+.DS_Store
+Thumbs.db
+
+# --- секреты ---
+.env
+.env.*
+!.env.example
+.op.env
+config.yaml
+auth.json
+credentials*.json
+*.pem
+*.key
+*.p12
+secrets/
+
+# --- окружения Python ---
+.venv/
+venv/
+venv.old/
+venv.stale.runtime-*/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+build/
+dist/
+
+# --- Node ---
+node_modules/
+.pnpm-store/
+*.log
+
+# --- Flutter / Dart ---
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+apps/flutter/prism_agent/build/
+apps/flutter/prism_agent/.dart_tool/
+apps/flutter/prism_agent/ios/Pods/
+
+# --- сборки приложений ---
+apps/macos/build/
+apps/macos/build-licensed/
+apps/macos/__pycache__/
+apps/desktop/dist/
+apps/desktop/release/
+apps/desktop/node_modules/
+apps/flutter/prism_agent/build/
+
+# --- рабочие данные и артефакты ---
+.prism-build-scratch/
+.hermes-runtime/
+logs/
+sessions/
+memories/
+magicmock/
+MagicMock/
+audio_cache/
+image_cache/
+sketches/
+act/
+.act-sandbox-agent.*
+*.tmp
+*.pid
+
+# --- архивы и бинарники сборок ---
+*.app
+*.dmg
+*.zip
+*.whl
+*.dylib
+*.so

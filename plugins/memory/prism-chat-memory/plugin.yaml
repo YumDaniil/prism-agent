@@ -1,0 +1,6 @@
+name: prism-chat-memory
+version: 1.0.0
+description: "Prism chat memory — local SQLite/FTS5 recall of chat turns and pre-compression checkpoints, injected into the next turn."
+entrypoint: __init__.py
+hooks:
+  - on_pre_compress

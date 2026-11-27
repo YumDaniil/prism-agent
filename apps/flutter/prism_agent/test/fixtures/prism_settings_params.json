@@ -1,0 +1,17 @@
+{
+  "params": {
+    "launch_open_command_center": false,
+    "refresh_catalog_on_launch": false,
+    "max_tool_steps": null,
+    "max_response_tokens": null,
+    "notify_threshold_seconds": 30,
+    "show_tool_messages": false,
+    "show_message_timestamps": true,
+    "show_live_response": false,
+    "compact_messages": true,
+    "auto_scroll_to_latest": false,
+    "message_font_size": 15,
+    "usage_limit_usd": null,
+    "usage_warning_enabled": true
+  }
+}

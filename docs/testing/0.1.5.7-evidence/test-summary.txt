@@ -1,0 +1,14 @@
+Prism Agent 0.1.5.7 (185) — swift test summary
+
+	 Executed 639 tests, with 1 test skipped and 0 failures (0 unexpected) in 20.937 (21.053) seconds
+Test Suite 'All tests' passed at 2026-11-12 10:23:02.668.
+	 Executed 639 tests, with 1 test skipped and 0 failures (0 unexpected) in 20.937 (21.054) seconds
+
+Focused suites:
+/Users/YumDaniil/.hermes/prism-runtime/swift-tests-0157.log:Test Suite 'Prism0154InterfaceTests' passed at 2026-11-12 10:10:37.866.
+/Users/YumDaniil/.hermes/prism-runtime/swift-tests-0157.log:Test Suite 'PrismMessageTextSelectionTests' passed at 2026-11-12 10:10:37.931.
+/Users/YumDaniil/.hermes/prism-runtime/swift-tests-0157.log:Test Suite 'PrismNewChatTests' passed at 2026-11-12 10:10:38.016.
+/Users/YumDaniil/.hermes/prism-runtime/swift-tests-workspace.log:Test Suite 'PrismWorkspacePolicyTests' passed at 2026-11-12 10:21:28.077.
+/Users/YumDaniil/.hermes/prism-runtime/swift-tests-approval.log:Test Suite 'ToolAccessSettingsTests' passed at 2026-11-12 10:15:08.255.
+/Users/YumDaniil/.hermes/prism-runtime/swift-tests-subagent.log:Test Suite 'DelegationPolicyTests' passed at 2026-11-12 10:17:55.173.
+/Users/YumDaniil/.hermes/prism-runtime/swift-tests-subagent.log:Test Suite 'Prism0154InterfaceTests' passed at 2026-11-12 10:17:55.186.
