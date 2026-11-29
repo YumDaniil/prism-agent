@@ -14,12 +14,15 @@ import 'package:flutter_test/flutter_test.dart';
 ///
 /// This is a helper library, not a test file: it has no `main`, so the Dart
 /// test runner never loads it as a suite.
-LogicalKeyboardKey get commandModifier => Platform.isMacOS
-    ? LogicalKeyboardKey.metaLeft
-    : LogicalKeyboardKey.controlLeft;
+LogicalKeyboardKey get commandModifier =>
+    _fromPlatform(isMac: Platform.isMacOS);
 
 /// Whether the host is macOS, spelled once so every suite agrees.
 bool get hostIsMacOS => Platform.isMacOS;
+
+/// The mapping itself, out of the host so it can be read and proved on any host.
+LogicalKeyboardKey _fromPlatform({required bool isMac}) =>
+    isMac ? LogicalKeyboardKey.metaLeft : LogicalKeyboardKey.controlLeft;
 
 /// Holds [commandModifier] down, sends [key], and releases the modifier again,
 /// settling the frame afterwards. The shape 39 tests used to hand-roll.
