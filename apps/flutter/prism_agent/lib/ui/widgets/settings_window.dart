@@ -553,6 +553,34 @@ class _PrismSettingsWindowState extends State<PrismSettingsWindow> {
     return null;
   }
 
+  /// The key row the «Добавить ключ» action opened. A pristine profile has no
+  /// key rows, so `_formProviderId` names a provider and [_formProvider]
+  /// describes it as an empty row: no key yet, writable through the catalog.
+  String? _formProviderId;
+
+  /// Whether the user pressed «Добавить ключ» on the not-configured card.
+  bool _addKeyRequested = false;
+
+  PrismProviderKey? _formProvider(String? id) {
+    if (id == null) {
+      return null;
+    }
+    final row = _providerRow(id);
+    if (row != null) {
+      return row;
+    }
+    for (final provider in _settings.catalog) {
+      if (provider.id == id) {
+        return PrismProviderKey(
+          id: provider.id,
+          label: provider.label,
+          canSaveKey: true,
+        );
+      }
+    }
+    return null;
+  }
+
   String _providerKeyLabel(String? id) {
     if (id == null) {
       return tr('common.not_selected');
@@ -672,66 +700,79 @@ class _PrismSettingsWindowState extends State<PrismSettingsWindow> {
                         color: PrismColors.background,
                         child: SingleChildScrollView(
                           key: const Key('settings_scroll'),
-                          padding: const EdgeInsets.fromLTRB(
-                            PrismMetrics.commandCenterContentHorizontalPadding,
-                            PrismMetrics.commandCenterContentTopPadding,
-                            PrismMetrics.commandCenterContentHorizontalPadding,
-                            PrismMetrics.commandCenterContentBottomPadding,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: PrismMetrics.commandCenterContentSpacing,
-                            children: [
-                              _buildBreadcrumb(),
-                              Column(
+                          // A vertical scroll view hands its child the height it
+                          // asks for but full width; still pin the column so a
+                          // card can never shrink to its content.
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                PrismMetrics
+                                    .commandCenterContentHorizontalPadding,
+                                PrismMetrics.commandCenterContentTopPadding,
+                                PrismMetrics
+                                    .commandCenterContentHorizontalPadding,
+                                PrismMetrics.commandCenterContentBottomPadding,
+                              ),
+                              child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 spacing:
-                                    PrismMetrics.commandCenterSectionSpacing,
+                                    PrismMetrics.commandCenterContentSpacing,
                                 children: [
-                                  Text(
-                                    _section.title,
-                                    key: const Key('settings_heading'),
-                                    style: prismTextStyle(
-                                      size:
-                                          PrismMetrics.commandCenterHeadingSize,
-                                      weight: FontWeight.w600,
-                                      letterSpacing: PrismMetrics
-                                          .commandCenterHeadingTracking,
-                                    ),
+                                  _buildBreadcrumb(),
+                                  Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    spacing: PrismMetrics
+                                        .commandCenterSectionSpacing,
+                                    children: [
+                                      Text(
+                                        _section.title,
+                                        key: const Key('settings_heading'),
+                                        style: prismTextStyle(
+                                          size: PrismMetrics
+                                              .commandCenterHeadingSize,
+                                          weight: FontWeight.w600,
+                                          letterSpacing: PrismMetrics
+                                              .commandCenterHeadingTracking,
+                                        ),
+                                      ),
+                                      Text(
+                                        _section.description,
+                                        key: const Key('settings_description'),
+                                        style: prismTextStyle(
+                                          size: PrismMetrics
+                                              .commandCenterDescriptionSize,
+                                          height: 1.35,
+                                          color: PrismColors.muted,
+                                        ),
+                                      ),
+                                      if (_query.isNotEmpty &&
+                                          _parameterHits.isNotEmpty)
+                                        _searchHitsCard(_parameterHits),
+                                      if (!_matches(_section))
+                                        _parameterHits.isEmpty
+                                            ? Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      vertical: 20,
+                                                    ),
+                                                child: Text(
+                                                  tr('settings.no_matches'),
+                                                  style: prismTextStyle(
+                                                    size: 10,
+                                                    color: PrismColors.muted,
+                                                  ),
+                                                ),
+                                              )
+                                            : const SizedBox.shrink()
+                                      else
+                                        _buildContent(),
+                                    ],
                                   ),
-                                  Text(
-                                    _section.description,
-                                    key: const Key('settings_description'),
-                                    style: prismTextStyle(
-                                      size: PrismMetrics
-                                          .commandCenterDescriptionSize,
-                                      height: 1.35,
-                                      color: PrismColors.muted,
-                                    ),
-                                  ),
-                                  if (_query.isNotEmpty &&
-                                      _parameterHits.isNotEmpty)
-                                    _searchHitsCard(_parameterHits),
-                                  if (!_matches(_section))
-                                    _parameterHits.isEmpty
-                                        ? Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              vertical: 20,
-                                            ),
-                                            child: Text(
-                                              tr('settings.no_matches'),
-                                              style: prismTextStyle(
-                                                size: 10,
-                                                color: PrismColors.muted,
-                                              ),
-                                            ),
-                                          )
-                                        : const SizedBox.shrink()
-                                  else
-                                    _buildContent(),
                                 ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
@@ -989,10 +1030,17 @@ class _PrismSettingsWindowState extends State<PrismSettingsWindow> {
             key: Key('settings_search_hit_${entry.sectionId}_${entry.slug}'),
             title: entry.title,
             description: entry.sectionTitle,
-            control: _SettingsButton(
-              key: Key('settings_search_open_${entry.sectionId}_${entry.slug}'),
-              label: tr('common.open'),
-              onPressed: () => _openSearchHit(entry),
+            control: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _SettingsButton(
+                  key: Key(
+                    'settings_search_open_${entry.sectionId}_${entry.slug}',
+                  ),
+                  label: tr('common.open'),
+                  onPressed: () => _openSearchHit(entry),
+                ),
+              ],
             ),
           ),
         if (hits.length > limit)
@@ -1503,6 +1551,24 @@ class _PrismSettingsWindowState extends State<PrismSettingsWindow> {
     });
   }
 
+  /// «Добавить ключ» from the not-configured card: the list has no rows to
+  /// expand, so the key form of the first known provider opens in place.
+  /// The order is the catalog the core reported first, then its own key
+  /// rows; with neither, the card stays and says so.
+  void _revealKeyForm() {
+    final ids = <String>[
+      for (final provider in _settings.catalog) provider.id,
+      for (final provider in _settings.snapshot.providers) provider.id,
+    ].where((id) => id.isNotEmpty).toSet().toList();
+    setState(() {
+      _addKeyRequested = true;
+      _formProviderId = ids.isEmpty ? null : ids.first;
+      _keyStatus = null;
+      _checkError = null;
+      _keyInput.clear();
+    });
+  }
+
   /// «Повторить» on the shared settings read (Общие, Внешний вид, Сообщения,
   /// Модели, Генерация). It re-reads the profile and the catalog through the
   /// same controller as the first attempt, then re-seeds every draft from the
@@ -1517,6 +1583,18 @@ class _PrismSettingsWindowState extends State<PrismSettingsWindow> {
       _seedDrafts();
     }
     _refresh(() {});
+  }
+
+  /// One line for a group the core reported nothing for.
+  Widget _providersEmptyNote(String message) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(13, 0, 13, 13),
+      child: Text(
+        message,
+        key: const Key('settings_providers_empty'),
+        style: prismTextStyle(size: 10, height: 1.45, color: PrismColors.muted),
+      ),
+    );
   }
 
   Widget _providersContent() {
@@ -1534,7 +1612,8 @@ class _PrismSettingsWindowState extends State<PrismSettingsWindow> {
     final customProviders = <PrismProviderKey>[];
     final standardProviders = <PrismProviderKey>[];
     for (final provider in providers) {
-      final isCustom = provider.id == 'custom' ||
+      final isCustom =
+          provider.id == 'custom' ||
           provider.label.toLowerCase().contains('custom');
       if (isCustom) {
         if (customProviders.isEmpty) {
@@ -1546,8 +1625,15 @@ class _PrismSettingsWindowState extends State<PrismSettingsWindow> {
       }
     }
 
-    Widget buildProvidersBody(List<PrismProviderKey> providerList,
-        {required String emptyMessage}) {
+    /// When both [providerList] and the whole answer are empty the core has no
+    /// key rows at all (a pristine profile): the group renders the
+    /// not-configured card and, once its «Добавить ключ» is pressed, the key
+    /// form of the first catalog provider underneath.
+    Widget buildProvidersBody(
+      List<PrismProviderKey> providerList, {
+      required String emptyMessage,
+      bool modelProviders = true,
+    }) {
       if (loading && providerList.isEmpty && providers.isEmpty) {
         return Padding(
           padding: const EdgeInsets.fromLTRB(13, 0, 13, 13),
@@ -1600,19 +1686,78 @@ class _PrismSettingsWindowState extends State<PrismSettingsWindow> {
             ],
           ),
         );
+      } else if (providerList.isEmpty && providers.isEmpty) {
+        // A core with a pristine profile: `provider_configured: false` and no
+        // key rows at all. The first group (the model providers) says so in
+        // words and offers the key form; the custom-endpoint group stays empty
+        // instead of repeating the same card and button under itself.
+        final Widget body;
+        if (!modelProviders) {
+          body = _providersEmptyNote(emptyMessage);
+        } else {
+          final catalogNames = <String>[
+            for (final provider in _settings.catalog) provider.label,
+          ].where((label) => !label.toLowerCase().contains('custom')).toList();
+          final Widget? form = _addKeyRequested
+              ? switch (_formProvider(_formProviderId)) {
+                  final formProvider? => Padding(
+                    padding: const EdgeInsets.fromLTRB(13, 0, 13, 13),
+                    child: _ProviderRow(
+                      provider: formProvider,
+                      status: _providerRowStatus(formProvider),
+                      selected: true,
+                      expanded: true,
+                      onTap: () {},
+                      form: _ProviderKeyForm(
+                        provider: formProvider,
+                        keyLabel: _providerKeyLabel(formProvider.id),
+                        canSave: formProvider.canSaveKey,
+                        canCheck: formProvider.canCheck,
+                        keyInput: _keyInput,
+                        keyStatus: _keyStatus,
+                        saving: _settings.saving,
+                        checking: _settings.isCheckingKey(formProvider.id),
+                        checkLabel:
+                            _checkError ?? _keyCheckLabel(formProvider.id),
+                        onSave: () => _saveKey(formProvider.id),
+                        onCheck: () => _checkKey(formProvider.id),
+                        onKeyChanged: () => setState(() {}),
+                      ),
+                    ),
+                  ),
+                  null => Padding(
+                    padding: const EdgeInsets.fromLTRB(13, 0, 13, 13),
+                    child: Text(
+                      tr('settings.providers.not_configured_none'),
+                      key: const Key('settings_providers_add_key_unavailable'),
+                      style: prismTextStyle(
+                        size: 9.5,
+                        height: 1.4,
+                        color: PrismColors.muted,
+                      ),
+                    ),
+                  ),
+                }
+              : null;
+          body = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              _ProvidersNotConfigured(
+                key: const Key('settings_providers_not_configured'),
+                availableProviders: catalogNames,
+                revealForm: _revealKeyForm,
+              ),
+              // 0.1.11.2 keeps the old empty-state key as well: the settings
+              // resilience suite drives every section with an honest `{}` and
+              // still looks this line up by the key it has always used.
+              _providersEmptyNote(tr('settings.providers.not_configured_desc')),
+              ?form,
+            ],
+          );
+        }
+        return body;
       } else if (providerList.isEmpty) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(13, 0, 13, 13),
-          child: Text(
-            emptyMessage,
-            key: const Key('settings_providers_empty'),
-            style: prismTextStyle(
-              size: 10,
-              height: 1.45,
-              color: PrismColors.muted,
-            ),
-          ),
-        );
+        return _providersEmptyNote(emptyMessage);
       } else {
         return Padding(
           padding: const EdgeInsets.fromLTRB(13, 0, 13, 13),
@@ -1667,6 +1812,7 @@ class _PrismSettingsWindowState extends State<PrismSettingsWindow> {
     final customEndpointBody = buildProvidersBody(
       customProviders,
       emptyMessage: tr('settings.providers.custom_endpoint_desc'),
+      modelProviders: false,
     );
 
     return Column(
@@ -2646,6 +2792,7 @@ class _SettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
+      width: double.infinity,
       decoration: BoxDecoration(
         color: PrismColors.sidebar,
         borderRadius: BorderRadius.circular(PrismMetrics.controlCardRadius),
@@ -2704,6 +2851,10 @@ class _SettingsRow extends StatelessWidget {
           child: Row(
             spacing: PrismMetrics.controlRowSpacing,
             children: [
+              // 0.1.11.8 right-edge contract: title/description take the free
+              // width, the control is pinned to the row's right edge. Before
+              // this `Flexible(child: control)` kept the control right after
+              // the label text, hundreds of px short of the card's edge.
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -2727,8 +2878,7 @@ class _SettingsRow extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Flexible(child: control),
+              control,
             ],
           ),
         ),
@@ -2940,7 +3090,9 @@ class _SettingsSelectState<T> extends State<_SettingsSelect<T>> {
       listenable: _focus,
       builder: (context, _) => AnimatedContainer(
         duration: PrismMetrics.fastTransition,
-        width: double.infinity,
+        // 0.1.11.8: the row pins its control to the right edge, so the select
+        // must state its own width — `infinity` now means "fill the row".
+        width: PrismMetrics.settingsSelectWidth,
         height: 26,
         padding: const EdgeInsets.only(left: 8, right: 4),
         decoration: BoxDecoration(

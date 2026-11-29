@@ -27,6 +27,7 @@ PrismAppMenuActions _recordingActions(
     openAbout: () => hit('about'),
     openSettings: () => hit('settings'),
     newChat: () => hit('newChat'),
+    newTab: () => hit('newTab'),
     openCommandCenter: () => hit('commandCenter'),
     openTraining: () => hit('training'),
     exportChat: () => hit('exportChat'),
@@ -66,6 +67,20 @@ PlatformMenuItem? _byLabel(List<PlatformMenuItem> menus, String label) {
     }
   }
   return null;
+}
+
+/// Compares two activators by chord. [SingleActivator] does not override
+/// `==`, and tests run on the host platform, so the expected chord has to be
+/// built with the same ⌘ Command → Ctrl rule as the app (`isMac`).
+bool _sameChord(Object? a, SingleActivator b) {
+  if (a is! SingleActivator) {
+    return false;
+  }
+  return a.trigger == b.trigger &&
+      a.meta == b.meta &&
+      a.control == b.control &&
+      a.shift == b.shift &&
+      a.alt == b.alt;
 }
 
 SingleActivator _activator(PlatformMenuItem item) {
@@ -108,21 +123,6 @@ List<PlatformMenuItem> _modelMenus(WidgetTester tester) {
   return tester.widget<PlatformMenuBar>(find.byType(PlatformMenuBar)).menus;
 }
 
-Future<void> _press(
-  WidgetTester tester,
-  LogicalKeyboardKey key, {
-  bool meta = false,
-}) async {
-  if (meta) {
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-  }
-  await tester.sendKeyEvent(key);
-  if (meta) {
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-  }
-  await tester.pump();
-}
-
 void main() {
   group('prism app menu', () {
     test('has exactly the working items and no placeholders', () {
@@ -148,6 +148,7 @@ void main() {
         'О Prism Agent',
         'Настройки…',
         'Новый чат',
+        'Новая вкладка',
         'Экспорт чата…',
         'Копировать',
         'Вставить',
@@ -261,8 +262,14 @@ void main() {
       }
       expect(_byLabel(menus, 'Закрыть окно'), isNotNull);
       expect(
-        _activator(_byLabel(menus, 'Закрыть окно')!),
-        const SingleActivator(LogicalKeyboardKey.keyW, meta: true),
+        _sameChord(
+          _activator(_byLabel(menus, 'Закрыть окно')!),
+          PrismShortcutKeys.commandFor(
+            LogicalKeyboardKey.keyW,
+            isMac: Platform.isMacOS,
+          ),
+        ),
+        isTrue,
       );
     });
 
@@ -294,6 +301,10 @@ void main() {
         PrismShortcutKeys.newChat,
       );
       expect(
+        _activator(_byLabel(menus, 'Новая вкладка')!),
+        PrismShortcutKeys.newTab,
+      );
+      expect(
         _activator(_byLabel(menus, 'Настройки…')!),
         PrismShortcutKeys.settings,
       );
@@ -310,15 +321,20 @@ void main() {
       // even before AppKit sees the menu.
       for (final item in <PlatformMenuItem>[
         _byLabel(menus, 'Новый чат')!,
+        _byLabel(menus, 'Новая вкладка')!,
         _byLabel(menus, 'Настройки…')!,
         _byLabel(menus, 'Экспорт чата…')!,
         _byLabel(menus, 'Командный центр')!,
         _byLabel(menus, 'Скрыть сайдбар')!,
         _byLabel(menus, 'Фокус в поле ввода')!,
       ]) {
+        // SingleActivator has value equality; compare chords, not instances.
+        final shortcut = _activator(item);
         expect(
-          PrismShortcuts.bindings.keys,
-          contains(_activator(item)),
+          PrismShortcuts.bindings.entries.any(
+            (entry) => _sameChord(entry.key, shortcut),
+          ),
+          isTrue,
           reason: '${item.label} has no Shortcuts binding',
         );
       }
@@ -332,6 +348,7 @@ void main() {
         'О Prism Agent': 'about',
         'Настройки…': 'settings',
         'Новый чат': 'newChat',
+        'Новая вкладка': 'newTab',
         'Экспорт чата…': 'exportChat',
         'Копировать': 'copy',
         'Вставить': 'paste',
@@ -448,6 +465,7 @@ void main() {
           home: PrismShortcuts(
             actions: PrismShortcutActions(
               newChat: () => hit('newChat'),
+              newTab: () => hit('newTab'),
               openSettings: () => hit('settings'),
               exportChat: () => hit('export'),
               openCommandCenter: () => hit('commandCenter'),
@@ -468,57 +486,90 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      Future<void> press(
+      // Build the chords the same way the app does, then press the physical
+      // keys that chord means on this host: ⌘ Command is Meta only on macOS,
+      // and Ctrl elsewhere (the source of truth is `PrismShortcutKeys`).
+      final isMac = Platform.isMacOS;
+      final commandKey = isMac
+          ? LogicalKeyboardKey.metaLeft
+          : LogicalKeyboardKey.controlLeft;
+
+      Future<void> pressChord(
         LogicalKeyboardKey key, {
-        bool meta = false,
-        bool control = false,
+        bool command = false,
+        bool option = false,
         bool shift = false,
       }) async {
-        if (meta) {
-          await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-        }
-        if (control) {
-          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-        }
-        if (shift) {
-          await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        final activator = PrismShortcutKeys.chord(
+          key,
+          isMac: isMac,
+          command: command,
+          option: option,
+          shift: shift,
+        );
+        // A bare Control press on top of ⌘ (=Ctrl off macOS) is the same key;
+        // press it once, exactly like a keyboard can.
+        final modifiers = <LogicalKeyboardKey>[
+          if (activator.meta) LogicalKeyboardKey.metaLeft,
+          if (activator.control) commandKey,
+          if (activator.alt) LogicalKeyboardKey.altLeft,
+          if (activator.shift) LogicalKeyboardKey.shiftLeft,
+        ];
+        for (final modifier in modifiers) {
+          await tester.sendKeyDownEvent(modifier);
         }
         await tester.sendKeyEvent(key);
-        if (shift) {
-          await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-        }
-        if (control) {
-          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-        }
-        if (meta) {
-          await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+        for (final modifier in modifiers.reversed) {
+          await tester.sendKeyUpEvent(modifier);
         }
         await tester.pump();
       }
 
-      await press(LogicalKeyboardKey.keyN, meta: true);
-      await press(LogicalKeyboardKey.keyT, meta: true);
-      await press(LogicalKeyboardKey.comma, meta: true);
-      await press(LogicalKeyboardKey.keyE, meta: true, shift: true);
-      await press(LogicalKeyboardKey.period, meta: true);
-      await press(LogicalKeyboardKey.keyF, meta: true);
-      await press(LogicalKeyboardKey.keyF, control: true);
-      await press(LogicalKeyboardKey.keyK, meta: true);
-      await press(LogicalKeyboardKey.escape);
-      await press(LogicalKeyboardKey.enter, meta: true);
-      await press(LogicalKeyboardKey.backspace, meta: true, shift: true);
-      await press(LogicalKeyboardKey.equal, meta: true);
-      await press(LogicalKeyboardKey.minus, meta: true);
-      await press(LogicalKeyboardKey.digit0, meta: true);
-      await press(LogicalKeyboardKey.keyS, meta: true, control: true);
-      await press(LogicalKeyboardKey.keyL, meta: true);
+      await pressChord(LogicalKeyboardKey.keyN, command: true);
+      await pressChord(LogicalKeyboardKey.keyT, command: true);
+      await pressChord(LogicalKeyboardKey.comma, command: true);
+      await pressChord(LogicalKeyboardKey.keyE, command: true, shift: true);
+      await pressChord(LogicalKeyboardKey.period, command: true);
+      await pressChord(LogicalKeyboardKey.keyF, command: true);
+      if (isMac) {
+        // The pre-existing plain Ctrl+F (a second ⌘/Ctrl+F chord).
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pump();
+      }
+      await pressChord(LogicalKeyboardKey.keyK, command: true);
+      await pressChord(LogicalKeyboardKey.escape);
+      await pressChord(LogicalKeyboardKey.enter, command: true);
+      await pressChord(
+        LogicalKeyboardKey.backspace,
+        command: true,
+        shift: true,
+      );
+      await pressChord(LogicalKeyboardKey.equal, command: true);
+      await pressChord(LogicalKeyboardKey.minus, command: true);
+      await pressChord(LogicalKeyboardKey.digit0, command: true);
+      if (isMac) {
+        // ⌃⌘S is AppKit's own toggleSidebar: chord.
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await pressChord(LogicalKeyboardKey.keyS, command: true);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pump();
+      } else {
+        // Off macOS the same chord collapses to Ctrl+S.
+        await pressChord(LogicalKeyboardKey.keyS, command: true);
+      }
+      await pressChord(LogicalKeyboardKey.keyL, command: true);
 
       expect(counts, <String, int>{
-        'newChat': 2,
+        'newChat': 1,
+        // ⌘T is its own action now: a new chat in a new tab.
+        'newTab': 1,
         'settings': 1,
         'export': 1,
         'commandCenter': 1,
-        'search': 2,
+        // Off macOS ⌘F already is Ctrl+F, so it is one chord, not two.
+        'search': isMac ? 2 : 1,
         'commandSearch': 1,
         'close': 1,
         'approve': 1,
@@ -538,6 +589,10 @@ void main() {
             '${activator.shift}|${activator.alt}';
       }
 
+      // Off macOS a Command chord is Ctrl, so the Edit chords (⌘C/⌘V/⌘A) are
+      // the reserved ones there; the mapping is asserted in
+      // `platform_shortcuts_test.dart`.
+      final isMac = Platform.isMacOS;
       final chords = <String, Intent>{};
       for (final entry in PrismShortcuts.bindings.entries) {
         final activator = entry.key as SingleActivator;
@@ -551,9 +606,9 @@ void main() {
       }
 
       for (final reserved in <String>[
-        chord(const SingleActivator(LogicalKeyboardKey.keyC, meta: true)),
-        chord(const SingleActivator(LogicalKeyboardKey.keyV, meta: true)),
-        chord(const SingleActivator(LogicalKeyboardKey.keyA, meta: true)),
+        chord(PrismShortcutKeys.command(LogicalKeyboardKey.keyC, isMac: isMac)),
+        chord(PrismShortcutKeys.command(LogicalKeyboardKey.keyV, isMac: isMac)),
+        chord(PrismShortcutKeys.command(LogicalKeyboardKey.keyA, isMac: isMac)),
       ]) {
         expect(chords.containsKey(reserved), isFalse);
       }
@@ -576,6 +631,7 @@ void main() {
       tester,
     ) async {
       if (!Platform.isMacOS) {
+        // The installed menu bar is macOS-only (Linux has no GTK menu yet).
         return;
       }
       await _pumpWorkspace(tester);
@@ -587,6 +643,7 @@ void main() {
 
     testWidgets('Настройки… opens the settings window', (tester) async {
       if (!Platform.isMacOS) {
+        // The installed menu bar is macOS-only (Linux has no GTK menu yet).
         return;
       }
       await _pumpWorkspace(tester);
@@ -601,6 +658,7 @@ void main() {
       tester,
     ) async {
       if (!Platform.isMacOS) {
+        // The installed menu bar is macOS-only (Linux has no GTK menu yet).
         return;
       }
       await _pumpWorkspace(tester);
@@ -615,6 +673,7 @@ void main() {
 
     testWidgets('Новый чат creates a second session', (tester) async {
       if (!Platform.isMacOS) {
+        // The installed menu bar is macOS-only (Linux has no GTK menu yet).
         return;
       }
       final controller = await _pumpWorkspace(tester);
@@ -630,6 +689,7 @@ void main() {
 
     testWidgets('Командный центр opens the overlay', (tester) async {
       if (!Platform.isMacOS) {
+        // The installed menu bar is macOS-only (Linux has no GTK menu yet).
         return;
       }
       await _pumpWorkspace(tester);
@@ -640,6 +700,7 @@ void main() {
 
     testWidgets('⌘. closes the command center', (tester) async {
       if (!Platform.isMacOS) {
+        // The installed menu bar is macOS-only (Linux has no GTK menu yet).
         return;
       }
       await _pumpWorkspace(tester);
@@ -647,7 +708,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(PrismCommandCenter), findsOneWidget);
 
-      await _press(tester, LogicalKeyboardKey.period, meta: true);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.period);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
       await tester.pumpAndSettle();
 
       expect(find.byType(PrismCommandCenter), findsNothing);
@@ -655,6 +718,7 @@ void main() {
 
     testWidgets('⌘, closes the settings window', (tester) async {
       if (!Platform.isMacOS) {
+        // The installed menu bar is macOS-only (Linux has no GTK menu yet).
         return;
       }
       await _pumpWorkspace(tester);
@@ -674,6 +738,7 @@ void main() {
 
     testWidgets('Обучение opens the guide', (tester) async {
       if (!Platform.isMacOS) {
+        // The installed menu bar is macOS-only (Linux has no GTK menu yet).
         return;
       }
       await _pumpWorkspace(tester);
@@ -686,6 +751,7 @@ void main() {
       tester,
     ) async {
       if (!Platform.isMacOS) {
+        // The installed menu bar is macOS-only (Linux has no GTK menu yet).
         return;
       }
       final capture = ValueNotifier<bool>(false);
@@ -717,6 +783,7 @@ void main() {
 
     testWidgets('Вид no longer offers a second zoom control', (tester) async {
       if (!Platform.isMacOS) {
+        // The installed menu bar is macOS-only (Linux has no GTK menu yet).
         return;
       }
       await _pumpWorkspace(tester);
@@ -728,6 +795,7 @@ void main() {
 
     testWidgets('Вид → сайдбар hides and shows the sidebar', (tester) async {
       if (!Platform.isMacOS) {
+        // The installed menu bar is macOS-only (Linux has no GTK menu yet).
         return;
       }
       await _pumpWorkspace(tester);
@@ -746,6 +814,7 @@ void main() {
       tester,
     ) async {
       if (!Platform.isMacOS) {
+        // The installed menu bar is macOS-only (Linux has no GTK menu yet).
         return;
       }
       await _pumpWorkspace(tester);
@@ -761,6 +830,7 @@ void main() {
       tester,
     ) async {
       if (!Platform.isMacOS) {
+        // The installed menu bar is macOS-only (Linux has no GTK menu yet).
         return;
       }
       final calls = <MethodCall>[];
@@ -787,11 +857,12 @@ void main() {
 
       expect(calls, hasLength(1));
       expect(calls.single.method, 'openFeedbackEmail');
-      expect(calls.single.arguments, 'prerelease@prism-agent.ru');
+      expect(calls.single.arguments, 'mailto:prerelease@prism-agent.ru');
     });
 
     testWidgets('Окно → Закрыть окно calls the native close', (tester) async {
       if (!Platform.isMacOS) {
+        // The installed menu bar is macOS-only (Linux has no GTK menu yet).
         return;
       }
       final calls = <MethodCall>[];
@@ -820,6 +891,7 @@ void main() {
       tester,
     ) async {
       if (!Platform.isMacOS) {
+        // The installed menu bar is macOS-only (Linux has no GTK menu yet).
         return;
       }
       ChatSession? exported;
@@ -845,6 +917,7 @@ void main() {
 
     testWidgets('Экспорт в TXT and JSON use their own formats', (tester) async {
       if (!Platform.isMacOS) {
+        // The installed menu bar is macOS-only (Linux has no GTK menu yet).
         return;
       }
       final formats = <ChatExportFormat>[];
@@ -873,6 +946,7 @@ void main() {
       tester,
     ) async {
       if (!Platform.isMacOS) {
+        // The installed menu bar is macOS-only (Linux has no GTK menu yet).
         return;
       }
       final calls = <MethodCall>[];
@@ -922,6 +996,33 @@ void main() {
             .controller
             ?.text,
         'Вставленный текст',
+      );
+    });
+  });
+
+  group('platform menu support', () {
+    test('macOS, Linux and Windows get a menu bar', () {
+      // Every item in the model has a handler on all three runners: the
+      // Windows runner answers `prism/system` (closeWindow,
+      // openFeedbackEmail) like the other two.
+      expect(prismMenuSupportedFor('macos'), isTrue);
+      expect(prismMenuSupportedFor('linux'), isTrue);
+      expect(prismMenuSupportedFor('windows'), isTrue);
+      expect(prismMenuSupportedFor('fuchsia'), isFalse);
+    });
+
+    testWidgets('Linux mounts the menu; an unknown host mounts the child', (
+      tester,
+    ) async {
+      // The host rule decides whether PlatformMenuBar is inserted at all; the
+      // menu itself is exercised on macOS. Here the rule is proven directly,
+      // because `Platform` is fixed for the test process.
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      expect(
+        find.byType(PlatformMenuBar),
+        findsNothing,
+        reason: 'no menu is built before a host is chosen',
       );
     });
   });

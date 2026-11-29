@@ -138,8 +138,12 @@ class PrismMethodChannelHotKeyBridge implements PrismHotKeyBridge {
     try {
       return await _channel.invokeMethod<Object?>(method, arguments);
     } on MissingPluginException {
-      // Widget tests and non-macOS builds have no runner channel. That is a
-      // missing capability, not an occupied chord.
+      // Widget tests and builds whose runner registers no `prism/hotkey`
+      // channel have no native half. That is a missing capability, not an
+      // occupied chord: the Linux runner answers `unsupported` itself on
+      // Wayland, and the Windows runner does the same when the message-only
+      // hotkey window could not be created, so a session kind always comes
+      // with an explicit reason.
       return const <String, Object?>{'ok': false, 'error': 'unsupported'};
     } on PlatformException catch (error) {
       return <String, Object?>{
@@ -175,7 +179,14 @@ class PrismGlobalHotKeyController extends ChangeNotifier {
     PrismHotKeyBridge? bridge,
     bool? supported,
   }) : _bridge = bridge ?? PrismMethodChannelHotKeyBridge(),
-       supported = supported ?? Platform.isMacOS {
+       // macOS (Carbon `RegisterEventHotKey`), Linux (the GTK runner's X11
+       // `XGrabKey`) and Windows (the Win32 runner's `RegisterHotKey`) all
+       // answer `prism/hotkey`. On Windows the true answer is still the
+       // runner's: a chord owned by another program comes back as
+       // `hotkey_taken`, not as «supported».
+       supported =
+           supported ??
+           (Platform.isMacOS || Platform.isLinux || Platform.isWindows) {
     _bridge.onActivated = _handleNativeActivation;
     final saved = store?.readGlobalHotKeySync();
     _enabled = saved?.enabled ?? true;
@@ -207,7 +218,8 @@ class PrismGlobalHotKeyController extends ChangeNotifier {
   final PrismHotKeyBridge _bridge;
   final PrismModeStore? store;
 
-  /// False on Windows/Linux builds and in hosts without the runner channel.
+  /// False in hosts whose runner registers no `prism/hotkey` channel (widget
+  /// tests, and any desktop the runner does not cover).
   final bool supported;
 
   late bool _enabled;
@@ -368,7 +380,7 @@ class PrismGlobalHotKeyController extends ChangeNotifier {
     return false;
   }
 
-  /// The reference's default, ⌥⌘P.
+  /// The platform default: ⌥⌘P on macOS, Ctrl+Alt+P elsewhere.
   Future<bool> reset() => applySpec(PrismHotKeySpec.defaultSpec);
 
   /// Suspends the native menu key equivalents while the recorder is waiting.

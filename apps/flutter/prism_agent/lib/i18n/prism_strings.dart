@@ -49,6 +49,9 @@ abstract final class PrismStrings {
     'app.menu.settings': (ru: 'Настройки…', en: 'Settings…'),
     'app.menu.file': (ru: 'Файл', en: 'File'),
     'app.menu.new_chat': (ru: 'Новый чат', en: 'New Chat'),
+    'app.menu.new_tab': (ru: 'Новая вкладка', en: 'New Tab'),
+    'tabs.new_tab': (ru: 'Новая вкладка', en: 'New tab'),
+    'tabs.close': (ru: 'Закрыть вкладку', en: 'Close tab'),
     'app.menu.export_chat': (ru: 'Экспорт чата…', en: 'Export Chat…'),
     'app.menu.export_txt': (ru: 'Экспорт в TXT…', en: 'Export as TXT…'),
     'app.menu.export_json': (ru: 'Экспорт в JSON…', en: 'Export as JSON…'),
@@ -70,6 +73,7 @@ abstract final class PrismStrings {
     ),
     'app.menu.window': (ru: 'Окно', en: 'Window'),
     'app.menu.close_window': (ru: 'Закрыть окно', en: 'Close Window'),
+    'app.menu.close_tab': (ru: 'Закрыть вкладку', en: 'Close Tab'),
     'app.menu.help': (ru: 'Справка', en: 'Help'),
     'app.menu.feedback': (
       ru: 'Обратная связь: {email}',
@@ -1221,6 +1225,27 @@ abstract final class PrismStrings {
     'settings.providers.empty': (
       ru: 'Ядро не сообщило ни одного провайдера. Список появится после того, как ядро прочитает каталог провайдеров.',
       en: 'The core reported no providers. The list appears once the core reads its provider catalog.',
+    ),
+    'settings.providers.not_configured': (
+      ru: 'Провайдер не настроен',
+      en: 'No provider configured',
+    ),
+    'settings.providers.not_configured_desc': (
+      ru: 'Ядро запущено, но ни один ключ не сохранён в его профиле. Пока ключа нет, запросы к модели отправлять некуда — выберите провайдера ниже и вставьте его API-ключ.',
+      en: 'Core is running, but no key is stored in its profile. Without a key there is nowhere to send model requests — choose a provider below and paste its API key.',
+    ),
+    'settings.providers.not_configured_available': (
+      ru: 'Доступные провайдеры: {list}.',
+      en: 'Available providers: {list}.',
+    ),
+    'settings.providers.not_configured_none': (
+      ru: 'Ядро не вернуло каталог провайдеров: ключ можно сохранить после того, как ядро прочитает каталог.',
+      en: 'Core returned no provider catalog: a key can be saved once the core reads its catalog.',
+    ),
+    'settings.providers.add_key': (ru: 'Добавить ключ', en: 'Add key'),
+    'settings.providers.status_not_configured': (
+      ru: 'не настроен',
+      en: 'not configured',
     ),
     'settings.providers.key_saved': (ru: 'Ключ сохранён.', en: 'Key saved.'),
     'settings.providers.key_present_hint': (
@@ -3436,9 +3461,17 @@ abstract final class PrismStrings {
       en: 'Search chats and messages',
     ),
     'settings.shortcuts.new_chat': (ru: 'Новый чат', en: 'New Chat'),
-    'settings.shortcuts.new_chat_old': (
-      ru: 'Новый чат (прежняя привязка)',
-      en: 'New Chat (previous binding)',
+    'settings.shortcuts.new_tab': (
+      ru: 'Новая вкладка с новым чатом',
+      en: 'New tab with a new chat',
+    ),
+    'settings.shortcuts.select_tab': (
+      ru: 'Перейти на вкладку по номеру (1 — первая слева)',
+      en: 'Switch to the tab by number (1 is the leftmost)',
+    ),
+    'settings.shortcuts.close_tab': (
+      ru: 'Закрыть текущую вкладку (последнюю закрыть нельзя)',
+      en: 'Close the current tab (the last one cannot be closed)',
     ),
     'settings.shortcuts.escape': (
       ru: 'Закрыть окно или оверлей',
@@ -3470,8 +3503,8 @@ abstract final class PrismStrings {
       en: 'Bring Prism forward from any app',
     ),
     'settings.shortcuts.hotkey_toggle_desc': (
-      ru: 'Работает, когда Prism не в фокусе. Разрешение «Универсальный доступ» не требуется.',
-      en: 'Works while Prism is not focused. Accessibility permission is not required.',
+      ru: 'Срабатывает, когда Prism не в фокусе. На macOS разрешение «Универсальный доступ» не требуется; на Linux нужен сеанс X11 — Wayland не даёт приложениям перехватывать систему.',
+      en: 'Fires while Prism is not focused. On macOS no Accessibility permission is required; on Linux it needs an X11 session — Wayland does not let apps grab the whole desktop.',
     ),
     'settings.shortcuts.hotkey_current': (
       ru: 'Текущее сочетание',
@@ -3491,8 +3524,8 @@ abstract final class PrismStrings {
     ),
     'settings.shortcuts.hotkey_reset': (ru: 'Сбросить', en: 'Reset'),
     'settings.shortcuts.hotkey_note': (
-      ru: 'Нужен модификатор ⌘, ⌥ или ⌃. ⌘Q зарезервировано системой; Esc отменяет запись.',
-      en: 'The chord needs ⌘, ⌥ or ⌃. ⌘Q is reserved by the system; Esc cancels recording.',
+      ru: 'Нужен модификатор ⌃, ⌥ или ⌘ (на Linux — Ctrl, Alt или Super). ⌘Q зарезервировано системой; Esc отменяет запись.',
+      en: 'The chord needs ⌃, ⌥ or ⌘ (on Linux Ctrl, Alt or Super). ⌘Q is reserved by the system; Esc cancels recording.',
     ),
     'settings.shortcuts.hotkey_status_off': (
       ru: 'Выключена — сочетание не занимается.',
@@ -3515,8 +3548,8 @@ abstract final class PrismStrings {
       en: 'Could not register the shortcut.',
     ),
     'settings.shortcuts.hotkey_status_unsupported': (
-      ru: 'Недоступно в этой сборке: глобальную клавишу регистрирует только macOS-раннер.',
-      en: 'Unavailable in this build: only the macOS runner registers a global shortcut.',
+      ru: 'Недоступно: на дисплее Wayland системные сочетания клавиш запрещены — запустите сеанс X11.',
+      en: 'Unavailable: Wayland forbids global shortcuts — start an X11 session.',
     ),
     'settings.shortcuts.hotkey_error_missing_modifier': (
       ru: 'Нужен модификатор ⌘, ⌥ или ⌃.',
@@ -4298,6 +4331,36 @@ abstract final class PrismStrings {
     'gateway.start_failed': (
       ru: 'Не удалось запустить шлюз Prism.\nЖурнал: {log}',
       en: 'Could not start the Prism gateway.\nLog: {log}',
+    ),
+    'gateway.python_missing': (
+      ru: 'Не удалось найти Prism Core. Укажите папку с ядром — в ней должны быть папки prism_cli и tui_gateway, а также окружение .venv.',
+      en: 'Could not find Prism Core. Choose the core folder — it must contain the prism_cli and tui_gateway folders and a .venv environment.',
+    ),
+    'core_picker.title': (
+      ru: 'Не найдено ядро Prism',
+      en: 'Prism Core not found',
+    ),
+    'core_picker.explainer': (
+      ru: 'Укажите папку, в которой лежит ядро Prism.',
+      en: 'Choose the folder that contains Prism Core.',
+    ),
+    'core_picker.choose': (ru: 'Выбрать папку', en: 'Choose folder'),
+    'core_picker.hint': (
+      ru: 'Правильная папка выглядит так: в ней есть prism_cli/ (с файлом main.py), tui_gateway/ и .venv/ (с интерпретатором bin/python).',
+      en: 'A correct folder contains prism_cli/ (with main.py), tui_gateway/ and .venv/ (with the bin/python interpreter).',
+    ),
+    'core_picker.chosen': (
+      ru: 'Ядро найдено: {path}',
+      en: 'Core found: {path}',
+    ),
+    'core_picker.retry': (ru: 'Повторить подключение', en: 'Reconnect'),
+    'core_picker.not_a_core': (
+      ru: 'В этой папке нет ядра Prism: нужны prism_cli/main.py, папка tui_gateway и окружение .venv.',
+      en: 'This folder has no Prism Core: it needs prism_cli/main.py, a tui_gateway folder and a .venv environment.',
+    ),
+    'core_picker.failed': (
+      ru: 'Не удалось выбрать папку: {error}',
+      en: 'Could not pick the folder: {error}',
     ),
     'gateway.not_connected': (
       ru: 'Нет соединения с ядром Prism. Нажмите «Повторить подключение».',

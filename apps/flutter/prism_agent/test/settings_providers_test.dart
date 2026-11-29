@@ -7,6 +7,7 @@ import 'package:prism_agent/ui/chat_screen.dart';
 import 'package:prism_agent/ui/theme.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 /// The three verdicts of the reference (`Views.swift:3918–3948`), verbatim.
 const String _activeUnverified =
@@ -36,6 +37,9 @@ Future<ChatController> _pumpApp(
 }
 
 Future<void> _openProviders(WidgetTester tester) async {
+  // The chat panel floats over the workspace (0.1.11.7): open it,
+  // then press the bottom destination.
+  await openChatPanel(tester);
   await tester.tap(find.byKey(const Key('sidebar_settings')));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const Key('settings_nav_providers')));
@@ -296,14 +300,93 @@ void main() {
     expect(find.text('Ключ работает'), findsNothing);
   });
 
-  testWidgets('an empty provider list is shown honestly', (tester) async {
+  testWidgets('an empty provider list names the state instead of a blank box', (
+    tester,
+  ) async {
     await _pumpApp(tester, _gateway(providersEmpty: true));
     await _openProviders(tester);
 
-    expect(find.byKey(const Key('settings_providers_empty')), findsOneWidget);
+    expect(
+      find.byKey(const Key('settings_providers_not_configured')),
+      findsOneWidget,
+    );
     expect(
       find.byKey(const Key('settings_provider_row_anthropic')),
       findsNothing,
+    );
+    expect(find.byKey(const Key('settings_key_input')), findsNothing);
+  });
+
+  testWidgets('a pristine profile says no provider is configured and offers '
+      'adding a key', (tester) async {
+    final gateway = FakeGateway(
+      model: 'model-a',
+      provider: 'anthropic',
+      modelIds: const <String>['model-a'],
+      providersEmpty: true,
+    );
+    await _pumpApp(tester, gateway);
+    await _openProviders(tester);
+
+    // Explicit state, not an empty list and not «не найдено».
+    expect(
+      find.byKey(const Key('settings_providers_not_configured')),
+      findsOneWidget,
+    );
+    expect(find.text('Провайдер не настроен'), findsOneWidget);
+    expect(
+      find.byKey(const Key('settings_providers_not_configured_desc')),
+      findsOneWidget,
+    );
+    final availability = tester.widget<Text>(
+      find.byKey(const Key('settings_providers_available')),
+    );
+    expect(availability.data, 'Доступные провайдеры: Test.');
+    final button = find.byKey(const Key('settings_providers_add_key'));
+    expect(button, findsOneWidget);
+    expect(find.text('Добавить ключ'), findsOneWidget);
+    expect(find.byKey(const Key('settings_key_input')), findsNothing);
+
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    // The action opens the key form of the first catalog provider in place.
+    expect(find.byKey(const Key('settings_key_input')), findsOneWidget);
+    expect(
+      find.byKey(const Key('settings_provider_row_anthropic')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the not-configured card survives a core without a catalog', (
+    tester,
+  ) async {
+    final gateway = FakeGateway(
+      model: '',
+      provider: '',
+      providerAuthenticated: false,
+      providersEmpty: true,
+      providerRows: const <Map<String, dynamic>>[],
+      modelIds: const <String>[],
+    );
+    await _pumpApp(tester, gateway);
+    await _openProviders(tester);
+
+    expect(
+      find.byKey(const Key('settings_providers_not_configured')),
+      findsOneWidget,
+    );
+    final button = find.byKey(const Key('settings_providers_add_key'));
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    // Nothing to write to: the card says so instead of a dead button.
+    expect(
+      find.byKey(const Key('settings_providers_add_key_unavailable')),
+      findsOneWidget,
     );
     expect(find.byKey(const Key('settings_key_input')), findsNothing);
   });
@@ -346,6 +429,7 @@ void main() {
       settingsGate: gate,
     );
     await _pumpApp(tester, gateway);
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('settings_nav_providers')));

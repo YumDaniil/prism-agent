@@ -29,6 +29,7 @@ class ChatSidebar extends StatefulWidget {
     required this.onSelectChat,
     required this.onOpenCommandCenter,
     required this.onOpenSettings,
+    this.onClose,
     this.searchFocusNode,
   });
 
@@ -40,6 +41,10 @@ class ChatSidebar extends StatefulWidget {
   final ValueChanged<String> onSelectChat;
   final VoidCallback onOpenCommandCenter;
   final VoidCallback onOpenSettings;
+
+  /// Shown as «×» in the section header when the panel floats over the
+  /// workspace: an overlay needs a way out that is not only the barrier.
+  final VoidCallback? onClose;
   final FocusNode? searchFocusNode;
 
   @override
@@ -98,9 +103,12 @@ class _ChatSidebarState extends State<ChatSidebar> {
 
   /// While a search is active only title matches stay in the chat list; message
   /// hits are drawn as their own rows below it.
+  ///
+  /// Only real chats: a «Новый чат» draft lives in its tab and joins this list
+  /// once its first message created a core session (0.1.11.7).
   List<ChatSession> get _visibleSessions => _searchResults.isActive
-      ? filterSessionsByTitle(widget.controller.sessions, _search.text)
-      : widget.controller.sessions;
+      ? filterSessionsByTitle(widget.controller.chatListSessions, _search.text)
+      : widget.controller.chatListSessions;
 
   Future<void> _openSearchHit(MessageSearchHit hit) async {
     final opened = await widget.controller.revealSearchHit(hit);
@@ -528,6 +536,27 @@ class _ChatSidebarState extends State<ChatSidebar> {
                       ),
                     ),
                   ),
+                  if (widget.onClose != null)
+                    Tooltip(
+                      message: tr('header.hide_sidebar'),
+                      child: Semantics(
+                        button: true,
+                        label: tr('header.hide_sidebar'),
+                        child: PrismPressable(
+                          key: const Key('sidebar_close'),
+                          onPressed: widget.onClose,
+                          builder: (context, hovered, focused) => SizedBox(
+                            width: PrismMetrics.sidebarOverlayHeaderTrailing,
+                            height: PrismMetrics.sidebarOverlayHeaderTrailing,
+                            child: Icon(
+                              Icons.close_rounded,
+                              size: 13,
+                              color: focused ? accent : PrismColors.dim,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

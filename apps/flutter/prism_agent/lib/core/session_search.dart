@@ -186,7 +186,10 @@ List<MessageSearchHit> parseSessionSearchResults(
     // The sidebar loads rows in pages and may lack this chat: `session.list`
     // by exact title is how the client gets its local row — and the title the
     // chat was stored under.
-    final placeholder = ChatSession(id: 'search-$sessionId', storedId: sessionId);
+    final placeholder = ChatSession(
+      id: 'search-$sessionId',
+      storedId: sessionId,
+    );
     if (title.isNotEmpty) {
       placeholder.title = title;
     }

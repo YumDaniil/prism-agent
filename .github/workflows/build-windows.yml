@@ -1,0 +1,62 @@
+name: build-windows
+
+# Собирает Prism Agent для Windows на бесплатной машине GitHub.
+# Запускается вручную из вкладки Actions (или по тегу build-*).
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Версия, например 0.1.11.11"
+        required: true
+        default: "0.1.11.11"
+  push:
+    tags:
+      - "build-*"
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Взять код
+        uses: actions/checkout@v4
+
+      - name: Установить Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Показать версию Flutter
+        run: flutter --version
+
+      - name: Зависимости
+        working-directory: apps/flutter/prism_agent
+        run: flutter pub get
+
+      - name: Собрать Windows (Release)
+        working-directory: apps/flutter/prism_agent
+        run: flutter build windows --release
+
+      - name: Упаковать в архив
+        shell: pwsh
+        working-directory: apps/flutter/prism_agent
+        run: |
+          $version = "${{ github.event.inputs.version }}"
+          if (-not $version) { $version = "${{ github.ref_name }}" -replace '^build-', '' }
+          $src = "build/windows/x64/runner/Release"
+          if (-not (Test-Path $src)) { throw "Нет папки сборки: $src" }
+          $out = "Prism-Agent-$version-windows.zip"
+          Compress-Archive -Path "$src/*" -DestinationPath "dist-$out" -CompressionLevel Optimal
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Move-Item "dist-$out" "dist/$out"
+          Get-ChildItem dist
+
+      - name: Выложить архив
+        uses: actions/upload-artifact@v4
+        with:
+          name: prism-agent-windows
+          path: apps/flutter/prism_agent/dist/*.zip
+          retention-days: 30

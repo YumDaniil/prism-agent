@@ -96,7 +96,12 @@ BEGIN
             VALUE "LegalCopyright", "Copyright (C) 2026 dev.prism. All rights reserved." "\0"
             VALUE "OriginalFilename", "prism_agent.exe" "\0"
             VALUE "ProductName", "Prism Agent" "\0"
+            // The four-part build, which `FileVersion` (rc's dotted string)
+            // cannot carry: the same 0.1.11.11 / 317 the window title and the
+            // Dart About card show.
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
+            VALUE "PrismBuild",
+                  "0.1.11.11 (build 317)" "\0"
         END
     END
     BLOCK "VarFileInfo"

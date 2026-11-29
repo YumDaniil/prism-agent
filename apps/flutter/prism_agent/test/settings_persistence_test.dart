@@ -10,6 +10,7 @@ import 'package:prism_agent/core/chat_layout.dart';
 import 'package:prism_agent/core/mode_store.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 /// Stabilization 0.1.10.52: every preference named in the settings brief is
 /// written once and read back by a *second* controller and a *second* core
@@ -45,6 +46,7 @@ Future<ChatController> _pump(
   await tester.pumpAndSettle();
   final controller = ChatController(gateway: gateway, modeStore: store);
   addTearDown(controller.dispose);
+
   await tester.pumpWidget(
     PrismAgentApp(
       key: ValueKey<ChatController>(controller),
@@ -53,9 +55,16 @@ Future<ChatController> _pump(
     ),
   );
   await tester.pumpAndSettle();
-  // Open settings via sidebar if available, otherwise via ⌘, hotkey.
+  // The app launches with the floating chat panel shown (0.1.11.8); when the
+  // preference hid it, fall back to the ⌘, settings shortcut.
+  await openChatPanel(tester);
   final sidebarSettings = find.byKey(const Key('sidebar_settings'));
-  if (sidebarSettings.evaluate().isEmpty) {
+  // A compact window (this suite turns it on) hides the floating panel, so
+  // the button never exists; ⌘, opens Settings either way.
+  // A compact window (this suite turns it on) hides the floating panel, and
+  // its button stays in the tree under the barrier without being tappable:
+  // ⌘, is the door there.
+  if (sidebarSettings.hitTestable().evaluate().isEmpty) {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.comma);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
@@ -65,10 +74,12 @@ Future<ChatController> _pump(
     // Кнопка нижней строки сайдбара при высоком вьюпорте может попадать под
     // оверлей навигатора на первом кадре после рестарта; тап повторяется,
     // пока окно настроек не откроется.
-    for (var attempt = 0;
-         attempt < 10 &&
-         find.byKey(const Key('settings_window')).evaluate().isEmpty;
-         attempt++) {
+    for (
+      var attempt = 0;
+      attempt < 10 &&
+          find.byKey(const Key('settings_window')).evaluate().isEmpty;
+      attempt++
+    ) {
       await tester.tap(sidebarSettings, warnIfMissed: false);
       await tester.pumpAndSettle();
     }
@@ -77,6 +88,14 @@ Future<ChatController> _pump(
 }
 
 Future<void> _open(WidgetTester tester, String id) async {
+  // A restart returns to the workspace; when the settings window is not up
+  // (it closed, or the app restarted), ⌘, reopens it before the section.
+  if (find.byKey(const Key('settings_window')).evaluate().isEmpty) {
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+  }
   final nav = find.byKey(Key('settings_nav_$id'));
   if (nav.evaluate().isEmpty) {
     // Already on this section; navigation button may be hidden.
@@ -207,8 +226,12 @@ void main() {
       final restarted = _restarted(gateway);
       final second = await _pump(tester, gateway: restarted, store: store);
       await _open(tester, 'general');
-      await tester.ensureVisible(find.byKey(const Key('settings_launch_command_center')));
-      await tester.ensureVisible(find.byKey(const Key('settings_refresh_catalog_launch')));
+      await tester.ensureVisible(
+        find.byKey(const Key('settings_launch_command_center')),
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('settings_refresh_catalog_launch')),
+      );
       expect(second.clientSettings.launchOpenCommandCenter, isTrue);
       expect(second.clientSettings.refreshCatalogOnLaunch, isTrue);
       expect(_toggle(tester, 'settings_launch_command_center'), isTrue);
@@ -230,6 +253,11 @@ void main() {
       );
       final first = await _pump(tester, gateway: gateway, store: store);
       await _open(tester, 'appearance');
+      expect(
+        find.byKey(const Key('settings_theme_mode')),
+        findsOneWidget,
+        reason: 'the appearance section did not open',
+      );
 
       await tester.tap(find.byKey(const Key('settings_theme_mode')));
       await tester.pumpAndSettle();
@@ -239,7 +267,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('settings_compact_window')));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const Key('settings_composer_lines')));
+      await tester.ensureVisible(
+        find.byKey(const Key('settings_composer_lines')),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('settings_composer_lines')));
       await tester.pumpAndSettle();
@@ -285,16 +315,40 @@ void main() {
       await tester.pumpAndSettle();
 
       await _open(tester, 'appearance');
-      await tester.ensureVisible(find.byKey(const Key('settings_show_core_section')));
-      await tester.tap(find.byKey(const Key('settings_show_core_section')));
       await tester.pumpAndSettle();
-
       expect(first.appearanceMode, PrismAppearanceMode.light);
       expect(first.accentHex, '#568DE8');
       expect(first.compactWindow, isTrue);
       expect(first.composerMaximumLines, 2);
       expect(first.chatLayout, PrismChatLayout.chat);
       expect(first.interfaceScale, closeTo(1.2, 1e-9));
+      // Saving the card (above) rewrites every appearance field from the
+      // drafts, so the switches that need the restarted app are set now:
+      // compact mode off again and the core section off. Each row's own
+      // rebuild needs a pump before its tap lands.
+      // Compact stays on so the restart proves it is remembered. Saving the
+      // card rewrites even an untouched switch, so it is clicked back on.
+      for (var attempt = 0; !first.compactWindow && attempt < 3; attempt++) {
+        await tester.ensureVisible(
+          find.byKey(const Key('settings_compact_window')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('settings_compact_window')));
+        await tester.pumpAndSettle();
+      }
+      for (
+        var attempt = 0;
+        attempt < 3 && first.showPrismCoreSection;
+        attempt++
+      ) {
+        await tester.ensureVisible(
+          find.byKey(const Key('settings_show_core_section')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('settings_show_core_section')));
+        await tester.pumpAndSettle();
+      }
+      expect(first.compactWindow, isTrue);
       expect(first.showPrismCoreSection, isFalse);
 
       final restarted = _restarted(gateway);

@@ -12,6 +12,7 @@ import 'package:prism_agent/ui/theme.dart';
 import 'package:prism_agent/ui/widgets/settings_window.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 /// Golden tests render offscreen through `flutter test`: no window is opened and
 /// no real core process is started. The system UI font is loaded explicitly so
@@ -67,6 +68,9 @@ Future<void> _pumpGolden(
     ),
   );
   await tester.pumpAndSettle();
+  // 0.1.11.7: the chat panel is an overlay. Golden shots of the workspace
+  // must show it undimmed, so close the panel whenever it launched open.
+  await closeChatPanel(tester);
 }
 
 /// One finished answer with a settled reasoning channel. Both the collapsed
@@ -709,6 +713,9 @@ void main() {
     await controller.connect();
     await _pumpGolden(tester, controller);
 
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_nav_providers')));
@@ -757,6 +764,9 @@ void main() {
     await controller.connect();
     await _pumpGolden(tester, controller);
 
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_nav_providers')));
@@ -802,6 +812,9 @@ void main() {
     // The whole General section: five cards, nothing clipped by the viewport.
     await _pumpGolden(tester, controller, height: 1400);
 
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
 
@@ -828,6 +841,9 @@ void main() {
     await controller.connect();
     await _pumpGolden(tester, controller);
 
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_nav_generation')));
@@ -871,6 +887,9 @@ void main() {
     // the switching note, nothing cropped by the viewport.
     await _pumpGolden(tester, controller, height: 1700);
 
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_nav_modes')));
@@ -897,6 +916,9 @@ void main() {
     // per-mode block below stays reachable but is not part of this PNG.
     await _pumpGolden(tester, controller, height: 1500);
 
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_nav_tools')));
@@ -946,6 +968,9 @@ void main() {
     // Status card plus the three form cards and the action row, uncropped.
     await _pumpGolden(tester, controller, height: 1460);
 
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_nav_mail')));
@@ -1012,6 +1037,9 @@ void main() {
     // «Что меняется» explanation, nothing clipped by the viewport.
     await _pumpGolden(tester, controller, height: 1400);
 
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_nav_sessions')));
@@ -1182,6 +1210,9 @@ void main() {
     // HEX field, the control style, text size and the Prism Core switch.
     await _pumpGolden(tester, controller, height: 1500);
 
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_nav_appearance')));
@@ -1209,6 +1240,9 @@ void main() {
       theme: _goldenTheme(brightness: Brightness.light),
     );
 
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_nav_appearance')));
@@ -1231,6 +1265,9 @@ void main() {
     await controller.connect();
     await _pumpGolden(tester, controller);
 
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_nav_messages')));
@@ -1253,6 +1290,9 @@ void main() {
     await controller.connect();
     await _pumpGolden(tester, controller);
 
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_nav_shortcuts')));
@@ -1303,6 +1343,9 @@ void main() {
     // one frame; the block lives below the eleven existing rows.
     await _pumpGolden(tester, controller, height: 1180);
 
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_nav_shortcuts')));
@@ -1331,6 +1374,9 @@ void main() {
     await controller.connect();
     await _pumpGolden(tester, controller);
 
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_nav_about')));
@@ -1422,6 +1468,9 @@ void main() {
     await controller.connect();
     await _pumpGolden(tester, controller, height: 1250);
 
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_nav_costs')));
@@ -1447,6 +1496,9 @@ void main() {
     await controller.connect();
     await _pumpGolden(tester, controller);
 
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_nav_diagnostics')));
@@ -1492,6 +1544,9 @@ void main() {
     await controller.connect();
     await _pumpGolden(tester, controller, height: 1250);
 
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_nav_core')));

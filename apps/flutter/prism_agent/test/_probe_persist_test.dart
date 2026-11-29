@@ -4,6 +4,7 @@ import 'package:prism_agent/app.dart';
 import 'package:prism_agent/core/chat_controller.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 void main() {
   testWidgets('probe settings shell', (tester) async {
@@ -23,6 +24,7 @@ void main() {
     await tester.pumpAndSettle();
     // ignore: avoid_print
     print('connected=${controller.isConnected}');
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pump();
     // ignore: avoid_print

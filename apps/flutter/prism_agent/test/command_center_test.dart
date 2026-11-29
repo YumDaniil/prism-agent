@@ -9,6 +9,7 @@ import 'package:prism_agent/ui/widgets/model_manager.dart';
 import 'package:prism_agent/ui/widgets/settings_window.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 Future<void> _pumpApp(WidgetTester tester, ChatController controller) async {
   tester.view.physicalSize = const Size(1280, 820);
@@ -22,6 +23,9 @@ Future<void> _pumpApp(WidgetTester tester, ChatController controller) async {
     ),
   );
   await tester.pumpAndSettle();
+  // The launch may open the floating chat panel; close it so the taps reach
+  // the workspace under it (0.1.11.7).
+  await closeChatPanel(tester);
 }
 
 Future<void> _pressCommandPeriod(WidgetTester tester) async {

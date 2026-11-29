@@ -9,6 +9,7 @@ import 'package:prism_agent/ui/chat_screen.dart';
 import 'package:prism_agent/ui/theme.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 /// Same offscreen bootstrap as `golden_test.dart`: the macOS UI font and the
 /// Material icon font are loaded explicitly, no window is opened and no core
@@ -60,6 +61,9 @@ Future<void> _pumpGolden(
     ),
   );
   await tester.pumpAndSettle();
+  // 0.1.11.7: the chat panel floats over the workspace; goldens want it out of
+  // the way so the shot shows the workspace itself.
+  await closeChatPanel(tester);
 }
 
 /// One turn that asked for permission to write a file. The approval is seeded

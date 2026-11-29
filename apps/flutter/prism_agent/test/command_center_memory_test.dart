@@ -6,6 +6,7 @@ import 'package:prism_agent/ui/chat_screen.dart';
 import 'package:prism_agent/ui/theme.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 Map<String, dynamic> _entry({
   required int id,
@@ -56,6 +57,9 @@ Future<FakeGateway> _openMemory(
     ),
   );
   await tester.pumpAndSettle();
+  // The launch may open the floating chat panel; close it so the taps reach
+  // the workspace under it (0.1.11.7).
+  await closeChatPanel(tester);
   await controller.connect();
   await tester.pumpAndSettle();
 

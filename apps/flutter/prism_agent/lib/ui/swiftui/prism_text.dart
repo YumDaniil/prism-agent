@@ -70,6 +70,7 @@ TextStyle prismTextStyle({
   Color? color,
   double? height,
   double? letterSpacing,
+  FontStyle? fontStyle,
 }) {
   return TextStyle(
     fontSize: size,
@@ -77,6 +78,7 @@ TextStyle prismTextStyle({
     color: color ?? PrismColors.text,
     height: height,
     letterSpacing: letterSpacing,
+    fontStyle: fontStyle,
   );
 }
 

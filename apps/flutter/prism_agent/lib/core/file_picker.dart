@@ -127,3 +127,50 @@ class _Inspection {
   final PrismAttachment? attachment;
   final AttachmentIssue? error;
 }
+
+/// What one directory-picker invocation produced: an absolute path, or
+/// neither (the panel was cancelled).
+class DirectoryPickResult {
+  const DirectoryPickResult({this.path, this.error});
+
+  const DirectoryPickResult.cancelled() : path = null, error = null;
+
+  final String? path;
+  final String? error;
+
+  bool get isCancelled => path == null && error == null;
+}
+
+/// Asks the native runner for one folder, through the same `prism/files`
+/// channel the attachment picker uses: `pickDirectory` answers with the
+/// absolute path or `null` when the person cancelled.
+///
+/// When the native side has no `pickDirectory` (an older bundle) the call is
+/// reported as a failure instead of guessing a path for the person.
+class PrismDirectoryPicker {
+  PrismDirectoryPicker({MethodChannel? channel})
+    : _channel = channel ?? const MethodChannel(attachmentChannelName);
+
+  final MethodChannel _channel;
+
+  Future<DirectoryPickResult> pickDirectory() async {
+    Object? raw;
+    try {
+      raw = await _channel.invokeMethod<Object?>('pickDirectory');
+    } on MissingPluginException {
+      return const DirectoryPickResult(
+        error: 'native folder picker is unavailable',
+      );
+    } on PlatformException catch (error) {
+      return DirectoryPickResult(error: error.message ?? error.code);
+    }
+    if (raw == null) {
+      return const DirectoryPickResult.cancelled();
+    }
+    final path = raw is String ? raw.trim() : '';
+    if (path.isEmpty) {
+      return const DirectoryPickResult.cancelled();
+    }
+    return DirectoryPickResult(path: path);
+  }
+}

@@ -24,11 +24,22 @@ class PrismSystemActions {
     if (target.isEmpty) {
       return false;
     }
-    return _invoke('openFeedbackEmail', target);
+    return _invoke('openFeedbackEmail', _feedbackUrl(target));
   }
 
   /// Closes the key window with the standard AppKit close animation.
   Future<bool> closeWindow() => _invoke('closeWindow');
+
+  /// The macOS runner wraps a bare address in `mailto:` itself; the Linux
+  /// runner hands its argument to `xdg-open`, which needs the full URI. Sending
+  /// the URI from Dart makes both runners agree (macOS leaves `mailto:` as
+  /// is — `URL(string:)` accepts it unchanged).
+  String _feedbackUrl(String address) {
+    if (address.contains(':')) {
+      return address;
+    }
+    return 'mailto:$address';
+  }
 
   Future<bool> _invoke(String method, [Object? arguments]) async {
     try {

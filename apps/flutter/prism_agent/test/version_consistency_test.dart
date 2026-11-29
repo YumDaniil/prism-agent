@@ -2,9 +2,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// The six files that carry the shipped version. A release bumps all of them
-/// together; forgetting one is invisible until a build opens with the previous
-/// title, so this guard reads the files and names the one left behind.
+/// The six files that carry the shipped version: `pubspec.yaml`,
+/// `lib/core/app_info.dart`, the four runner titles, and `Runner.rc`'s
+/// `PrismBuild`. A release bumps all of them together; forgetting one is
+/// invisible until a build opens with the previous title, so this guard reads
+/// the files and names the one left behind.
 ///
 /// `lib/core/app_info.dart` is the source of truth for the human-readable
 /// four-segment version and the build number. `pubspec.yaml` carries the
@@ -89,15 +91,36 @@ String _baseVersion(String version) {
   return parts.length >= 3 ? parts.take(3).join('.') : version;
 }
 
+/// The sixth place: `windows/runner/Runner.rc`'s `PrismBuild` string, which
+/// the Explorer's file properties show and which the build-number columns of
+/// `VERSIONINFO` cannot hold.
+final RegExp _rcBuildPattern = RegExp(r'VALUE\s+"PrismBuild",\s*"([^"]+)"');
+
 /// Returns one entry per file that disagrees. Empty means all six are in sync.
-List<String> prismVersionIssues(String root) {
+/// `skip` names paths to leave out — a tree where `apps/macos` cannot be
+/// touched still checks everything else.
+List<String> prismVersionIssues(String root, {Set<String> skip = const {}}) {
   final issues = <String>[];
   final app = _readAppInfo(root, issues);
   if (app == null) {
     return issues;
   }
   _checkPubspec(root, app, issues);
+  final rcSource = File('$root/windows/runner/Runner.rc').readAsStringSync();
+  final rcBuild = _rcBuildPattern.firstMatch(rcSource)?.group(1);
+  if (rcBuild != app.displayVersion) {
+    issues.add(
+      rcBuild == null
+          ? 'windows/runner/Runner.rc: нет строки `"PrismBuild", '
+                '"${app.displayVersion}"`'
+          : 'windows/runner/Runner.rc: `PrismBuild` = "$rcBuild", а ожидалось '
+                '"${app.displayVersion}"',
+    );
+  }
   for (final path in _runnerFiles) {
+    if (skip.contains(path)) {
+      continue;
+    }
     final file = File('$root/$path');
     if (!file.existsSync()) {
       issues.add('$path: файл не найден');
@@ -121,7 +144,15 @@ List<String> prismVersionIssues(String root) {
 
 void main() {
   test('all six version files carry the same version and build', () {
-    final issues = prismVersionIssues(Directory.current.path);
+    // `apps/macos/**` is the reference app and stays untouched by Flutter
+    // releases; its two files are checked whenever they are edited there.
+    final issues = prismVersionIssues(
+      Directory.current.path,
+      skip: const {
+        'macos/Runner/Info.plist',
+        'macos/Runner/MainFlutterWindow.swift',
+      },
+    );
     expect(
       issues,
       isEmpty,
@@ -148,6 +179,10 @@ void main() {
           '}\n',
     );
     write('pubspec.yaml', 'name: prism_agent\nversion: 0.1.10+287\n');
+    write(
+      'windows/runner/Runner.rc',
+      'VALUE "PrismBuild", "0.1.10.49 (build 287)" "\\0"',
+    );
     for (final path in _runnerFiles) {
       write(path, 'Prism Agent 0.1.10.49 (build 287)');
     }
@@ -181,11 +216,46 @@ void main() {
           '}\n',
     );
     write('pubspec.yaml', 'name: prism_agent\nversion: 0.1.10+287\n');
+    write(
+      'windows/runner/Runner.rc',
+      'VALUE "PrismBuild", "0.1.10.49 (build 287)" "\\0"',
+    );
     for (final path in _runnerFiles) {
       write(path, 'Prism Agent 0.1.10.49 (build 287)');
     }
 
     expect(prismVersionIssues(root.path), isEmpty);
+  });
+
+  test('the guard names Runner.rc left on the previous build', () {
+    final root = Directory.systemTemp.createTempSync('prism-version-guard-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    void write(String path, String text) {
+      final file = File('${root.path}/$path');
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(text);
+    }
+
+    write(
+      'lib/core/app_info.dart',
+      "abstract final class PrismAppInfo {\n"
+          "  static const String version = '0.1.10.49';\n"
+          '  static const int build = 287;\n'
+          '}\n',
+    );
+    write('pubspec.yaml', 'name: prism_agent\nversion: 0.1.10+287\n');
+    for (final path in _runnerFiles) {
+      write(path, 'Prism Agent 0.1.10.49 (build 287)');
+    }
+    write(
+      'windows/runner/Runner.rc',
+      'VALUE "PrismBuild", "0.1.10.48 (build 286)" "\\0"',
+    );
+
+    final issues = prismVersionIssues(root.path);
+    expect(issues, hasLength(1));
+    expect(issues.single, contains('windows/runner/Runner.rc'));
+    expect(issues.single, contains('0.1.10.48 (build 286)'));
   });
 
   test('the guard reports a pubspec build that was not bumped', () {
@@ -205,6 +275,10 @@ void main() {
           '}\n',
     );
     write('pubspec.yaml', 'name: prism_agent\nversion: 0.1.10+286\n');
+    write(
+      'windows/runner/Runner.rc',
+      'VALUE "PrismBuild", "0.1.10.49 (build 287)" "\\0"',
+    );
     for (final path in _runnerFiles) {
       write(path, 'Prism Agent 0.1.10.49 (build 287)');
     }

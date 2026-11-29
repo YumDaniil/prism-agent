@@ -111,6 +111,15 @@ abstract final class PrismMetrics {
   // Views.swift:670
   static const double sidebarSectionHeaderHeight = 25;
 
+  /// The chat panel floats over the workspace (0.1.11.7). Its section header
+  /// carries a close button on the right; the extra room keeps it off the
+  /// refresh control.
+  static const double sidebarOverlayHeaderTrailing = 22;
+
+  /// Dimming of the workspace behind the floating chat panel. Lighter than a
+  /// modal barrier: the panel is a tool, the chat stays readable behind it.
+  static const double sidebarOverlayBarrierAlpha = 0.28;
+
   // Views.swift:669
   static const double sidebarSectionHeaderHorizontalPadding = 16;
 
@@ -960,6 +969,11 @@ abstract final class PrismMetrics {
 
   // Views.swift:3627
   static const double controlRowDividerOpacity = 0.055;
+
+  /// 0.1.11.8: right-anchored dropdown in a settings row. The row pins its
+  /// control to the right edge, so a select cannot be `width: infinity`
+  /// anymore — it states a width that fits the longest provider/model label.
+  static const double settingsSelectWidth = 240;
 
   // ── Markdown answer ────────────────────────────────────────────────────
   // PrismMarkdown.swift:332 — VStack spacing between blocks.

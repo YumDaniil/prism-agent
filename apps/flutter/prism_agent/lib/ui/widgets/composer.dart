@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/attachments.dart';
+import '../../core/composer_message_history.dart';
 import '../../i18n/prism_i18n.dart';
 import '../../core/file_picker.dart';
 import '../../core/mode_catalog.dart';
@@ -67,6 +68,8 @@ class PrismComposer extends StatefulWidget {
     this.compact = false,
     this.filePicker,
     this.initialAttachments = const <PrismAttachment>[],
+    this.messageHistory,
+    this.chatId,
   });
 
   final bool isSending;
@@ -135,6 +138,14 @@ class PrismComposer extends StatefulWidget {
   /// never passes this: a real session starts with an empty draft.
   final List<PrismAttachment> initialAttachments;
 
+  /// Per-chat sent messages that ↑/↓ recall, the port of
+  /// `PrismComposerMessageHistory`. Null (previews, goldens) means the arrows
+  /// keep their ordinary caret behaviour.
+  final ComposerMessageHistory? messageHistory;
+
+  /// The chat the field belongs to; ↑/↓ recall that chat's messages only.
+  final String? chatId;
+
   @override
   State<PrismComposer> createState() => _PrismComposerState();
 }
@@ -147,6 +158,11 @@ class _PrismComposerState extends State<PrismComposer> {
   late final PrismFilePicker _picker;
   AttachmentIssue? _attachmentError;
   bool _picking = false;
+  final GlobalKey _inputKey = GlobalKey(debugLabel: 'composer_input_box');
+
+  /// The field's own text style: line geometry for the ↑/↓ boundary comes
+  /// from it, so the check cannot drift from what the field draws.
+  late final TextStyle _fieldStyle;
 
   TextEditingController get _text => widget.controller ?? _ownedController!;
   FocusNode get _focus => widget.focusNode ?? _ownedFocus!;
@@ -174,6 +190,11 @@ class _PrismComposerState extends State<PrismComposer> {
     _inheritedKeyHandler = _focus.onKeyEvent;
     _focus.onKeyEvent = _handleKeyEvent;
     _text.addListener(_onTextChanged);
+    _fieldStyle = prismTextStyle(
+      size: PrismMetrics.composerTextSize,
+      height: 1.45,
+      color: PrismColors.text,
+    );
   }
 
   @override
@@ -200,6 +221,10 @@ class _PrismComposerState extends State<PrismComposer> {
   /// open is left to the IME: Enter must commit the reading, not send it.
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowUp ||
+        key == LogicalKeyboardKey.arrowDown) {
+      return _handleHistoryKey(event);
+    }
     if (key != LogicalKeyboardKey.enter &&
         key != LogicalKeyboardKey.numpadEnter) {
       return KeyEventResult.ignored;
@@ -253,6 +278,136 @@ class _PrismComposerState extends State<PrismComposer> {
     _text.value = TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: start + 1),
+    );
+  }
+
+  /// ↑/↓ recall of what was sent in this chat — `handleHistory` in the
+  /// reference (`PrismComposerKeyboard.swift`).
+  ///
+  /// Only a bare arrow is ours: with ⌘/⌃/⌥/⇧ held the arrow keeps its normal
+  /// meaning (⇧↑ selects a line, ⌘↑ jumps to the top). A multiline draft
+  /// keeps its caret movement too — ↑ only leaves the text when the caret is
+  /// on the FIRST line, ↓ only when it is on the LAST one; in the middle of a
+  /// paragraph the arrow belongs to the text, not to the history. With no
+  /// chat history (or nothing to recall) the event is ignored as well.
+  KeyEventResult _handleHistoryKey(KeyEvent event) {
+    final history = widget.messageHistory;
+    if (history == null) {
+      return KeyEventResult.ignored;
+    }
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (_isComposing) {
+      return KeyEventResult.ignored;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isMetaPressed ||
+        keyboard.isControlPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isShiftPressed) {
+      return KeyEventResult.ignored;
+    }
+    final chatId = widget.chatId;
+    if (chatId == null || chatId.isEmpty) {
+      return KeyEventResult.ignored;
+    }
+    final up = event.logicalKey == LogicalKeyboardKey.arrowUp;
+    if (!_caretOnHistoryBoundary(up: up)) {
+      return KeyEventResult.ignored;
+    }
+    final recalled = up
+        ? history.moveUp(chatId, _text.text)
+        : history.moveDown(chatId);
+    if (recalled == null) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyDownEvent) {
+      _applyRecalled(recalled);
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// True when ↑/↓ may leave the text: the caret must be on a caret boundary
+  /// (no selection), and inside the FIRST row for ↑ or the LAST row for ↓.
+  /// A draft without line breaks always passes — there is nowhere for the
+  /// caret to go vertically, so the history may take the arrow.
+  bool _caretOnHistoryBoundary({required bool up}) {
+    final value = _text.value;
+    final selection = value.selection;
+    if (!selection.isValid || !selection.isCollapsed) {
+      return true;
+    }
+    if (!value.text.contains('\n')) {
+      return true;
+    }
+    final rows = _visibleRows(value.text);
+    if (rows.length <= 1) {
+      return true;
+    }
+    final offset = selection.extentOffset;
+    if (up) {
+      return offset <= rows[1].start;
+    }
+    return offset >= rows.last.start && offset <= rows.last.end;
+  }
+
+  /// The visible rows of [text]: a hard `\n` starts one, and a long sentence
+  /// wraps into another measured with the field's own style and width, so
+  /// «первая строка» is the top row on screen even when it wraps. Each row
+  /// carries the offsets a caret at its start and at its end can have.
+  List<_ComposerRow> _visibleRows(String text) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: _fieldStyle),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: _textBoxWidth());
+    final rows = <_ComposerRow>[];
+    var start = 0;
+    for (final metrics in painter.computeLineMetrics()) {
+      if (start > text.length) {
+        break;
+      }
+      final boundary = painter.getLineBoundary(TextPosition(offset: start));
+      if (metrics.hardBreak) {
+        // A hard break ends at its own `\n`: the caret can sit before it but
+        // never after it on this row, and the next row starts one past.
+        final newline = _nextHardBreak(text, start) ?? text.length;
+        rows.add(_ComposerRow(start, newline));
+        start = newline + 1;
+        continue;
+      }
+      rows.add(_ComposerRow(start, boundary.end));
+      start = boundary.end;
+    }
+    painter.dispose();
+    if (rows.isEmpty) {
+      rows.add(const _ComposerRow(0, 0));
+    }
+    return rows;
+  }
+
+  /// Offset of the first `\n` at or after [from].
+  int? _nextHardBreak(String text, int from) {
+    final index = text.indexOf('\n', from);
+    return index < 0 ? null : index;
+  }
+
+  /// Width the field lays text out in; the window width is only a first-frame
+  /// fallback, before the field has been laid out.
+  double _textBoxWidth() {
+    final box = _inputKey.currentContext?.findRenderObject();
+    if (box is RenderBox && box.hasSize && box.size.width.isFinite) {
+      return box.size.width;
+    }
+    return MediaQuery.maybeSizeOf(context)?.width ?? 800;
+  }
+
+  /// Puts a recalled message (or the draft) into the field with the caret at
+  /// its end, as the reference's `onChange` does.
+  void _applyRecalled(String text) {
+    _text.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
     );
   }
 
@@ -335,6 +490,10 @@ class _PrismComposerState extends State<PrismComposer> {
   Widget build(BuildContext context) {
     final accent = Theme.of(context).colorScheme.primary;
     return Container(
+      // The composer is the width of the workspace: a `Column` parent lays a
+      // non-stretch child out at its intrinsic width, which made the bar (and
+      // every control in it) stop short of the right edge.
+      width: double.infinity,
       decoration: BoxDecoration(
         color: PrismColors.composerSurface,
         border: Border(
@@ -362,6 +521,7 @@ class _PrismComposerState extends State<PrismComposer> {
         listenable: _focus,
         builder: (context, _) => Container(
           key: const Key('composer_container'),
+          width: double.infinity,
           decoration: BoxDecoration(
             color: PrismColors.composerSurface,
             borderRadius: BorderRadius.circular(PrismMetrics.composerRadius),
@@ -445,6 +605,7 @@ class _PrismComposerState extends State<PrismComposer> {
                     vertical: PrismMetrics.composerFieldVerticalPadding,
                   ),
                   child: ConstrainedBox(
+                    key: _inputKey,
                     constraints: const BoxConstraints(
                       minHeight: PrismMetrics.composerFieldMinHeight,
                     ),
@@ -461,11 +622,7 @@ class _PrismComposerState extends State<PrismComposer> {
                         textInputAction: TextInputAction.newline,
                         cursorColor: accent,
                         cursorWidth: 1.2,
-                        style: prismTextStyle(
-                          size: PrismMetrics.composerTextSize,
-                          height: 1.45,
-                          color: PrismColors.text,
-                        ),
+                        style: _fieldStyle,
                         decoration: InputDecoration(
                           isDense: true,
                           filled: false,
@@ -491,71 +648,95 @@ class _PrismComposerState extends State<PrismComposer> {
                   padding: const EdgeInsets.symmetric(
                     horizontal: PrismMetrics.composerToolbarHorizontalPadding,
                   ),
-                  child: Row(
-                    spacing: PrismMetrics.composerToolbarSpacing,
-                    children: [
-                      PrismIconButton(
-                        key: const Key('composer_attach'),
-                        icon: Icons.add_rounded,
-                        iconSize: 14,
-                        size: PrismMetrics.composerSendSize,
-                        color: PrismColors.muted,
-                        tooltip: _picking
-                            ? tr('composer.picking_files')
-                            : tr('composer.add_attachments'),
-                        onPressed: _picking ? null : _pickFiles,
-                      ),
-                      PrismModeActionsButton(
-                        modeLabel: widget.modeLabel,
-                        actions: widget.modeActions,
-                        selectedActionId: widget.selectedActionId,
-                        failure: widget.modeActionsFailure,
-                        isLoading: widget.isLoadingModeActions,
-                        enabled: !widget.isSending,
-                        onSelect: (action) =>
-                            widget.onSelectModeAction?.call(action),
-                        onRetry: () => widget.onRetryModeActions?.call(),
-                      ),
-                      const Spacer(),
-                      Flexible(
-                        child: PrismModelPickerChip(
-                          label: _modelText,
-                          models: widget.models,
-                          currentModel: widget.modelName,
-                          currentProvider: widget.currentProvider,
-                          providerLabel: widget.currentProviderLabel,
-                          reasoningLevel: widget.reasoningLevel,
-                          modelCount: widget.modelCount,
-                          catalogError: widget.catalogError,
+                  // The round send/stop button sits at the BOTTOM of the 34 pt
+                  // toolbar. A `Row` that stretch-aligns floats a 22 pt child
+                  // above it, where the rounded composer clips its lower half
+                  // and the press lands on nothing — «нажать отправить нельзя».
+                  //
+                  // 0.1.11.8 right-edge contract: the `Row` must get the FULL
+                  // toolbar width. `Align(center)` handed it its intrinsic
+                  // (content) width, so every chip bunched at the end of the
+                  // content and the send button stopped ~20 % short of the
+                  // padded right edge. `Align(bottomLeft)` keeps the bottom
+                  // alignment and, with a max-width child `Row`, lets the
+                  // trailing controls sit flush against the right edge.
+                  child: Align(
+                    alignment: Alignment.bottomLeft,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.max,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      spacing: PrismMetrics.composerToolbarSpacing,
+                      children: [
+                        PrismIconButton(
+                          key: const Key('composer_attach'),
+                          icon: Icons.add_rounded,
+                          iconSize: 14,
+                          size: PrismMetrics.composerSendSize,
+                          color: PrismColors.muted,
+                          tooltip: _picking
+                              ? tr('composer.picking_files')
+                              : tr('composer.add_attachments'),
+                          onPressed: _picking ? null : _pickFiles,
+                        ),
+                        PrismModeActionsButton(
+                          modeLabel: widget.modeLabel,
+                          actions: widget.modeActions,
+                          selectedActionId: widget.selectedActionId,
+                          failure: widget.modeActionsFailure,
+                          isLoading: widget.isLoadingModeActions,
                           enabled: !widget.isSending,
-                          isRefreshing: widget.isRefreshingCatalog,
-                          onSelected: (option) =>
-                              widget.onSelectModel?.call(option) ??
+                          onSelect: (action) =>
+                              widget.onSelectModeAction?.call(action),
+                          onRetry: () => widget.onRetryModeActions?.call(),
+                        ),
+                        const Spacer(),
+                        // 0.1.11.8: the right group hugs the edge. A bare
+                        // `Flexible` let the model chip grow only as far as its
+                        // own text, and the last chip then stopped short of the
+                        // right edge. Bottom-right, never loose.
+                        Flexible(
+                          child: Align(
+                            alignment: Alignment.bottomRight,
+                            child: PrismModelPickerChip(
+                              label: _modelText,
+                              models: widget.models,
+                              currentModel: widget.modelName,
+                              currentProvider: widget.currentProvider,
+                              providerLabel: widget.currentProviderLabel,
+                              reasoningLevel: widget.reasoningLevel,
+                              modelCount: widget.modelCount,
+                              catalogError: widget.catalogError,
+                              enabled: !widget.isSending,
+                              isRefreshing: widget.isRefreshingCatalog,
+                              onSelected: (option) =>
+                                  widget.onSelectModel?.call(option) ??
+                                  Future<bool>.value(false),
+                              onRefresh: widget.onRefreshCatalog,
+                              onManageModels: widget.onManageModels,
+                            ),
+                          ),
+                        ),
+                        PrismReasoningChip(
+                          level: widget.reasoningLevel,
+                          enabled: !widget.isSending,
+                          onSelected: (level) =>
+                              widget.onSelectReasoningLevel?.call(level) ??
                               Future<bool>.value(false),
-                          onRefresh: widget.onRefreshCatalog,
-                          onManageModels: widget.onManageModels,
                         ),
-                      ),
-                      PrismReasoningChip(
-                        level: widget.reasoningLevel,
-                        enabled: !widget.isSending,
-                        onSelected: (level) =>
-                            widget.onSelectReasoningLevel?.call(level) ??
-                            Future<bool>.value(false),
-                      ),
-                      if (widget.isSending)
-                        _StopButton(
-                          canCancel: widget.canCancel,
-                          cancelling: widget.isCancelling,
-                          onPressed: widget.onCancel,
-                        )
-                      else
-                        _SendButton(
-                          enabled: _canSend,
-                          accent: accent,
-                          onPressed: _submit,
-                        ),
-                    ],
+                        if (widget.isSending)
+                          _StopButton(
+                            canCancel: widget.canCancel,
+                            cancelling: widget.isCancelling,
+                            onPressed: widget.onCancel,
+                          )
+                        else
+                          _SendButton(
+                            enabled: _canSend,
+                            accent: accent,
+                            onPressed: _submit,
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -693,4 +874,12 @@ class _SendButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// One visible row of the composer text: the caret offsets it can hold.
+class _ComposerRow {
+  const _ComposerRow(this.start, this.end);
+
+  final int start;
+  final int end;
 }

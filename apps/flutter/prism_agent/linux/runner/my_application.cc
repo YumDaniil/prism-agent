@@ -3,17 +3,53 @@
 #include <flutter_linux/flutter_linux.h>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "prism_native_platform.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  PrismNativePlatform* native_platform;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
+// The reference opens at 1180 × 760 with a 980 × 620 floor
+// (`App.swift:189–190`, `PrismWindowControl.swift:161–164`) — the same numbers
+// `lib/core/window_layout.dart` documents for macOS. A small display can still
+// hand back less than the default, so both are requested explicitly.
+enum PrismWindowGeometry {
+  kPrismDefaultWidth = 1180,
+  kPrismDefaultHeight = 760,
+  kPrismMinimumWidth = 980,
+  kPrismMinimumHeight = 620,
+};
+
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+}
+
+// Icon shipped with the bundle: `linux/runner/CMakeLists.txt` copies
+// `assets/app_icon.png` next to the executable at build time, so both the build
+// tree and an installed bundle find it. A missing icon only means the window
+// keeps the theme default, so every failure here is silent.
+static void install_window_icon(GtkWindow* window) {
+  g_autofree gchar* exe_path = g_file_read_link("/proc/self/exe", nullptr);
+  g_autofree gchar* exe_dir =
+      exe_path != nullptr ? g_path_get_dirname(exe_path) : nullptr;
+  const char* candidates[] = {
+      "data/flutter_assets/assets/app_icon.png",
+      "app_icon.png",
+      nullptr,
+  };
+  for (int index = 0; exe_dir != nullptr && candidates[index] != nullptr;
+       ++index) {
+    g_autofree gchar* path =
+        g_build_filename(exe_dir, candidates[index], nullptr);
+    if (prism_native_platform_install_icon(window, path)) {
+      return;
+    }
+  }
 }
 
 // Implements GApplication::activate.
@@ -22,7 +58,14 @@ static void my_application_activate(GApplication* application) {
 
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
-  gtk_window_set_default_size(window, 1280, 720);
+  gtk_window_set_default_size(window, kPrismDefaultWidth, kPrismDefaultHeight);
+  // Both values come from the same constants the default size uses, so a
+  // future geometry change cannot update one and leave the other stale.
+  GdkGeometry geometry = {};
+  geometry.min_width = kPrismMinimumWidth;
+  geometry.min_height = kPrismMinimumHeight;
+  gtk_window_set_geometry_hints(window, nullptr, &geometry, GDK_HINT_MIN_SIZE);
+  install_window_icon(window);
 
   // If you want to use a header bar, uncomment the following lines.
   // Header bars are commonly used in GNOME based desktop environments and
@@ -33,7 +76,7 @@ static void my_application_activate(GApplication* application) {
   // gtk_header_bar_set_show_close_button(header_bar, TRUE);
   // gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
 
-  gtk_window_set_title(window, "Prism Agent 0.1.10.63 (build 301)");
+  gtk_window_set_title(window, "Prism Agent 0.1.11.11 (build 317)");
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
@@ -55,6 +98,12 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+
+  // Register `prism/files` and `prism/system` on the view's engine — the same
+  // messenger the Dart isolate uses, exactly like
+  // `flutterViewController.engine` on macOS.
+  self->native_platform = prism_native_platform_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)), window);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -82,18 +131,19 @@ static gboolean my_application_local_command_line(GApplication* application,
 
 // Implements GApplication::startup.
 static void my_application_startup(GApplication* application) {
-  // MyApplication* self = MY_APPLICATION(object);
-
-  // Perform any actions required at application startup.
+  // The name the desktop environment shows (task switcher, notification
+  // summaries); GTK 3 reads the GLib-level name, and the template left the
+  // "app.flutter" default.
+  g_set_application_name("Prism Agent");
 
   G_APPLICATION_CLASS(my_application_parent_class)->startup(application);
 }
 
 // Implements GApplication::shutdown.
 static void my_application_shutdown(GApplication* application) {
-  // MyApplication* self = MY_APPLICATION(object);
-
-  // Perform any actions required at application shutdown.
+  MyApplication* self = MY_APPLICATION(application);
+  prism_native_platform_free(self->native_platform);
+  self->native_platform = nullptr;
 
   G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);
 }
@@ -101,6 +151,9 @@ static void my_application_shutdown(GApplication* application) {
 // Implements GObject::dispose.
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
+  // shutdown() normally ran already; this covers a failed registration.
+  prism_native_platform_free(self->native_platform);
+  self->native_platform = nullptr;
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }

@@ -4,14 +4,14 @@ import 'package:prism_agent/core/chat_controller.dart';
 import 'package:prism_agent/core/chat_layout.dart';
 import 'package:prism_agent/core/window_layout.dart';
 import 'package:prism_agent/ui/chat_screen.dart';
-import 'package:prism_agent/ui/swiftui/prism_metrics.dart';
 import 'package:prism_agent/ui/theme.dart';
 
 import 'support/fake_gateway.dart';
 
-/// The workspace starts to the right of the fixed 268 pt sidebar; the header
-/// is above it, so horizontal geometry is measured against that edge.
-const double _workspaceLeft = PrismMetrics.sidebarWidth;
+/// 0.1.11.7 width contract: the workspace starts at the window's left edge.
+/// The 268 pt chat panel floats OVER it instead of taking a column, so all
+/// horizontal geometry below is measured against 0, never sidebarWidth.
+const double _workspaceLeft = 0;
 
 /// `Views.swift:1202` — `.expanded` keeps 24 pt on each side.
 const double _expandedInset = 24;
@@ -76,6 +76,8 @@ Future<void> _pumpAt(
 /// restating it.
 void _expectExpandedWidths(WidgetTester tester, double width) {
   final workspaceWidth = width - _workspaceLeft;
+  expect(tester.getRect(find.byKey(const Key('composer_container'))).left,
+      closeTo(_workspaceLeft + _composerInset, 0.01));
   final transcript = tester.getRect(find.byKey(const Key('chat_transcript')));
   final composer = tester.getRect(find.byKey(const Key('composer_container')));
 
@@ -120,11 +122,13 @@ void main() {
     );
 
     expect(tester.view.physicalSize, const Size(1180, 760));
-    // 1180 − 268 − 48 = 864: the reference's own 1180 pt window.
+    // 1180 − 48 = 1132: the 1180 pt window minus the 24 pt insets. The chat
+    // panel floats over it and takes nothing (0.1.11.7).
     final transcript = tester.getRect(find.byKey(const Key('chat_transcript')));
-    expect(transcript.width, closeTo(864, 0.01));
-    // The old 800 × 600 runner produced 532 pt — 62 % of this width.
-    expect(transcript.width, greaterThan(532));
+    expect(transcript.width, closeTo(1132, 0.01));
+    // The pre-0.1.11.7 layout produced 864 pt — 73 % of this width, which is
+    // exactly the «ширина не исправлена» report.
+    expect(transcript.width, greaterThan(1000));
   });
 
   testWidgets('message blocks span the transcript column', (tester) async {
@@ -163,9 +167,9 @@ void main() {
     await _pumpAt(tester, controller, 1600);
 
     final transcript = tester.getRect(find.byKey(const Key('chat_transcript')));
-    // Chat layout now spans full workspace width with 30 pt side insets
-    // (1600 - sidebar 268 = 1332 workspace; - 60 insets = 1272 content).
-    expect(transcript.width, closeTo(1272, 0.01));
+    // Chat layout spans the full window with 30 pt side insets
+    // (1600 window; - 60 insets = 1540 content). The panel floats over it.
+    expect(transcript.width, closeTo(1540, 0.01));
     expect(transcript.left, closeTo(_workspaceLeft + 30, 0.01));
     expect(transcript.right, closeTo(1600 - 30, 0.01));
 
@@ -173,7 +177,7 @@ void main() {
     final composer = tester.getRect(
       find.byKey(const Key('composer_container')),
     );
-    expect(composer.width, closeTo(1332 - 44, 0.01));
+    expect(composer.width, closeTo(1600 - 44, 0.01));
   });
 
   testWidgets('expanded is the shipped default', (tester) async {
@@ -197,11 +201,9 @@ void main() {
     await _pumpAt(tester, controller, 1600);
 
     final transcript = tester.getRect(find.byKey(const Key('chat_transcript')));
-    // A 1240 pt workspace (1600 - 268 sidebar keeps 24 pt insets; the earlier
-    // 820 pt cap would now be 1180 pt inside) is used as is instead of being
-    // squeezed into a centred 820 pt column:
-    // 1600 - sidebar 268 - 2 × 30 = 1272 pt.
-    expect(transcript.width, closeTo(1272, 0.01));
+    // The whole window is used as is instead of being squeezed into a
+    // centred 820 pt column: 1600 - 2 × 30 = 1540 pt.
+    expect(transcript.width, closeTo(1540, 0.01));
     expect(transcript.right, closeTo(1600 - 30, 0.01));
   });
 

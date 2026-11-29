@@ -11,6 +11,7 @@ import 'package:prism_agent/ui/prism_interface_scale.dart';
 import 'package:prism_agent/ui/theme.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 Future<Directory> _tempDir() async {
   final dir = await Directory.systemTemp.createTemp('prism-scale-');
@@ -37,6 +38,9 @@ Future<void> _pumpWorkspace(
     ),
   );
   await tester.pumpAndSettle();
+  // The launch may open the floating chat panel; close it so the taps reach
+  // the workspace under it (0.1.11.7).
+  await closeChatPanel(tester);
 }
 
 void main() {

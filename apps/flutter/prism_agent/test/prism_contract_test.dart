@@ -75,7 +75,12 @@ void main() {
     // answer 4002. The client now refuses to carry a level outside the wire
     // vocabulary and lets the core apply its own default instead.
     final debug = DebugLog();
-    for (final level in <String>['nonexistent', 'ultra', 'auto', 'ultra-high']) {
+    for (final level in <String>[
+      'nonexistent',
+      'ultra',
+      'auto',
+      'ultra-high',
+    ]) {
       final params = PrismExecuteRequest(
         input: 'hello',
         storedSessionId: 'stored-1',
@@ -93,13 +98,20 @@ void main() {
       expect(debug.entries, hasLength(1));
       expect(debug.entries.single.message, contains('«$level»'));
       expect(debug.entries.single.message, contains('not sent'));
-      expect(debug.entries.single.message, contains('[off, low, medium, high, xhigh, max]'));
+      expect(
+        debug.entries.single.message,
+        contains('[off, low, medium, high, xhigh, max]'),
+      );
       debug.clear();
     }
-    expect(
-      PrismExecuteRequest.acceptedReasoningLevels,
-      <String>['off', 'low', 'medium', 'high', 'xhigh', 'max'],
-    );
+    expect(PrismExecuteRequest.acceptedReasoningLevels, <String>[
+      'off',
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max',
+    ]);
   });
 
   test('every valid reasoning level is sent verbatim', () {

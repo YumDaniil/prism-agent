@@ -328,14 +328,19 @@ class _MailFormState extends State<_MailForm> {
     bool obscure = false,
   }) {
     // PrismMailSettings.swift:419 — 250 pt text field in the reference form.
-    return SizedBox(
-      width: 250,
-      child: _SettingsTextField(
-        key: key,
-        controller: controller,
-        hint: hint,
-        obscureText: obscure,
-        onChanged: (_) => _markEdited(),
+    // 0.1.11.8: the row now pins its control to the right edge, so the field
+    // states its own 250 pt instead of being sized by the row's `Flexible`.
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 250),
+      child: SizedBox(
+        width: 250,
+        child: _SettingsTextField(
+          key: key,
+          controller: controller,
+          hint: hint,
+          obscureText: obscure,
+          onChanged: (_) => _markEdited(),
+        ),
       ),
     );
   }
@@ -348,14 +353,17 @@ class _MailFormState extends State<_MailForm> {
     bool numeric = true,
   }) {
     // PrismMailSettings.swift:429 — 86 pt port field.
-    return SizedBox(
-      width: width,
-      child: _SettingsTextField(
-        key: key,
-        controller: controller,
-        hint: hint,
-        numeric: numeric,
-        onChanged: (_) => _markEdited(),
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: width),
+      child: SizedBox(
+        width: width,
+        child: _SettingsTextField(
+          key: key,
+          controller: controller,
+          hint: hint,
+          numeric: numeric,
+          onChanged: (_) => _markEdited(),
+        ),
       ),
     );
   }

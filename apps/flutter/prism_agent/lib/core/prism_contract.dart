@@ -119,8 +119,8 @@ class PrismExecuteRequest {
   /// disabled thinking, `ultra`, or junk) is never sent: the core would answer
   /// 4002 and the whole turn would fail. It is dropped and reported honestly
   /// through [debug]. The diagnostic leaves out the Russian refusal text on
-/// purpose: the guard keeps every literal outside the catalog Russian-free, and a
-/// log line is service text, not interface copy.
+  /// purpose: the guard keeps every literal outside the catalog Russian-free, and a
+  /// log line is service text, not interface copy.
   String? _wireReasoningLevel() {
     final raw = reasoningLevel?.trim().toLowerCase();
     if (raw == null || raw.isEmpty) {

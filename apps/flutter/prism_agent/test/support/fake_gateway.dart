@@ -457,8 +457,7 @@ class FakeGateway implements GatewayConnection {
 
   /// Per-method gates: `call` waits for the completer before answering, so a
   /// widget test can observe the honest loading state of that section.
-  final Map<String, Completer<void>> _callGates =
-      <String, Completer<void>>{};
+  final Map<String, Completer<void>> _callGates = <String, Completer<void>>{};
 
   /// Every `prism.diagnostics.errors` params map, in call order.
   final List<Map<String, dynamic>> diagnosticsPeriodCalls =
@@ -467,6 +466,7 @@ class FakeGateway implements GatewayConnection {
 
   /// Every `prism.search.messages` params map, in call order.
   final List<Map<String, dynamic>> searchCalls = <Map<String, dynamic>>[];
+
   /// Every `prism.search.sessions` params map, in call order.
   final List<Map<String, dynamic>> sessionSearchCalls =
       <Map<String, dynamic>>[];
@@ -1457,8 +1457,7 @@ class FakeGateway implements GatewayConnection {
         }
         final titleQuery = params['query']?.toString().trim() ?? '';
         // Same rule as the core: Unicode case-folded substring, ё == е.
-        String fold(String value) =>
-            value.toLowerCase().replaceAll('ё', 'е');
+        String fold(String value) => value.toLowerCase().replaceAll('ё', 'е');
         final needle = fold(titleQuery);
         final titleRows = <Map<String, dynamic>>[
           // `sessionSearchRows` lets a test answer with chats the sidebar has

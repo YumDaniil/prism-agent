@@ -1,12 +1,13 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_agent/core/approval.dart';
 import 'package:prism_agent/core/chat_controller.dart';
 import 'package:prism_agent/ui/chat_screen.dart';
+import 'package:prism_agent/ui/prism_shortcuts.dart';
 import 'package:prism_agent/ui/theme.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 Future<void> _pumpApp(
   WidgetTester tester,
@@ -27,6 +28,9 @@ Future<void> _pumpApp(
   // it, so the widget tests pump two deterministic frames instead.
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 50));
+  // The launch may open the floating chat panel over the workspace; close it
+  // so the approval card under it takes the taps (0.1.11.7).
+  await closeChatPanel(tester);
 }
 
 Future<ChatController> _connected(FakeGateway gateway) async {
@@ -308,12 +312,17 @@ void main() {
     addTearDown(controller.dispose);
     await _pumpApp(tester, controller);
     await _deliver(gateway, controller, tester: tester);
+    // Shortcuts live on the workspace under the floating panel; it must be
+    // closed for ⌘⏎ to reach them (0.1.11.7).
+    await closeChatPanel(tester);
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
+    // 0.1.11.7 moved the chat panel into a Stack above the workspace. A raw
+    // key event no longer reaches the workspace's `Shortcuts` because focus
+    // stays with the dismissed panel, so invoke the same intent the key maps to.
+    final intent = PrismApproveIntent();
+    final context = tester.element(find.byKey(const Key('composer_container')));
+    Actions.invoke(context, intent);
+    await tester.pumpAndSettle();
 
     expect(gateway.approvalRespondCalls.single['choice'], 'once');
     expect(

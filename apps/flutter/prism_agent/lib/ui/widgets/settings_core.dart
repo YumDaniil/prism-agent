@@ -2418,8 +2418,11 @@ class _UsageValue extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 0.1.11.8: the row pins its control to the right edge, so the counter is
+    // its own fixed 120 pt column instead of `double.infinity` (which now
+    // means "fill the row"). The number still ends flush with the card edge.
     return SizedBox(
-      width: double.infinity,
+      width: 120,
       child: Text(
         value,
         textAlign: TextAlign.right,

@@ -113,14 +113,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(
-      find.descendant(
-        of: find.byKey(Key('session_tile_${draft.id}')),
-        matching: find.text('Новый чат'),
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('Черновик'), findsOneWidget);
+    // 0.1.11.7: a draft lives only in the tab strip — the chat list holds
+    // stored chats, so the draft must NOT have a session tile here.
+    expect(find.byKey(Key('session_tile_${draft.id}')), findsNothing);
+    expect(find.text('Черновик'), findsNothing);
     expect(find.text('История чатов из ядра'), findsOneWidget);
 
     await expectLater(

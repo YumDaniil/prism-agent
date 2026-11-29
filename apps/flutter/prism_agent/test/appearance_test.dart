@@ -14,6 +14,7 @@ import 'package:prism_agent/ui/widgets/chat_sidebar.dart';
 import 'package:prism_agent/ui/widgets/composer.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 Future<Directory> _tempDir() async {
   final dir = await Directory.systemTemp.createTemp('prism-appearance-');
@@ -60,6 +61,9 @@ ThemeData _themeAt(WidgetTester tester) {
 }
 
 Future<void> _openAppearance(WidgetTester tester) async {
+  // The chat panel floats over the workspace (0.1.11.7): open it,
+  // then press the bottom destination.
+  await openChatPanel(tester);
   await tester.tap(find.byKey(const Key('sidebar_settings')));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const Key('settings_nav_appearance')));
@@ -344,12 +348,18 @@ void main() {
         isTrue,
       );
 
-      // The header button restores a normal window instead of toggling a
-      // sidebar that compact mode would keep hidden.
+      // The header's «☰» asks to see the panel; it must not be an appearance
+      // edit that silently keeps compact mode off at the next launch. (The
+      // panel was closed in setup, so compact correctly shows it nowhere.)
       await tester.tap(find.byKey(const Key('sidebar_toggle')));
       await tester.pumpAndSettle();
+      expect(controller.compactWindow, isTrue);
+      expect(find.byType(ChatSidebar), findsNothing);
+
+      // Leaving compact is ⌘Ж's job alone.
+      await controller.setCompactWindow(false);
+      await tester.pumpAndSettle();
       expect(controller.compactWindow, isFalse);
-      expect(find.byType(ChatSidebar), findsOneWidget);
 
       // ⌘Ж on a Russian layout is the physical semicolon key.
       await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);

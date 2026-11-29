@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:meta/meta.dart';
 import 'package:web_socket_channel/status.dart' as ws_status;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -40,9 +41,17 @@ class ReconnectConfig {
   /// Calculates the delay for the given attempt number (0-indexed).
   Duration delayFor(int attempt) {
     final baseMs = baseDelay.inMilliseconds * pow(2, attempt);
-    final cappedMs = baseMs.clamp(baseDelay.inMilliseconds, maxDelay.inMilliseconds);
+    final cappedMs = baseMs.clamp(
+      baseDelay.inMilliseconds,
+      maxDelay.inMilliseconds,
+    );
     final jitter = (Random().nextDouble() - 0.5) * 2 * jitterFactor * cappedMs;
-    return Duration(milliseconds: (cappedMs + jitter).round().clamp(0, maxDelay.inMilliseconds));
+    return Duration(
+      milliseconds: (cappedMs + jitter).round().clamp(
+        0,
+        maxDelay.inMilliseconds,
+      ),
+    );
   }
 }
 
@@ -75,6 +84,90 @@ typedef GatewayTransportFactory = Future<GatewayTransport> Function(
   GatewayConfig config,
 );
 
+/// Raised when the client cannot be configured to start the core at all, for
+/// example when no Python interpreter exists. Carried as an error message,
+/// never a crash: the window still opens and says what to fix.
+class GatewayConfigurationException implements Exception {
+  const GatewayConfigurationException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'GatewayConfigurationException: $message';
+}
+
+/// Where the client remembers the Prism Core folder the person picked by hand.
+///
+/// The record lives in the same file as every other client preference
+/// (`PrismModeStore.standard` → `client-state.json`), so there is one settings
+/// file, one folder and one atomic write style. Only three keys are used.
+class PrismCorePathStore {
+  const PrismCorePathStore(this.file);
+
+  final File file;
+
+  static const String coreRootKey = 'core_project_root';
+  static const String corePythonKey = 'core_python_executable';
+  static const String coreLeafKey = 'core_is_leaf';
+
+  /// The saved root (or `bin` folder for a packaged core), or null.
+  String? readRoot() {
+    final value = _read()[coreRootKey];
+    if (value is! String) {
+      return null;
+    }
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
+  /// Whether the saved root is a `bin` folder relative to the real project.
+  bool readLeaf() => _read()[coreLeafKey] == true;
+
+  /// The interpreter saved next to [readRoot], or null.
+  String? readPython() {
+    final value = _read()[corePythonKey];
+    return value is String && value.trim().isNotEmpty ? value.trim() : null;
+  }
+
+  /// Saves root, interpreter and the leaf flag in one atomic write.
+  void write({
+    required String root,
+    required String python,
+    required bool leaf,
+  }) {
+    final data = _read();
+    data[coreRootKey] = root;
+    data[corePythonKey] = python;
+    data[coreLeafKey] = leaf;
+    data['saved_at'] = DateTime.now().toIso8601String();
+    try {
+      file.parent.createSync(recursive: true);
+      final temporary = File('${file.path}.tmp');
+      temporary.writeAsStringSync(jsonEncode(data), flush: true);
+      temporary.renameSync(file.path);
+    } on FileSystemException {
+      // A read-only home must not turn a working core into a startup crash;
+      // the choice still applies to this launch.
+    }
+  }
+
+  Map<String, dynamic> _read() {
+    try {
+      if (!file.existsSync()) {
+        return <String, dynamic>{};
+      }
+      final decoded = jsonDecode(file.readAsStringSync());
+      return decoded is Map
+          ? decoded.map((key, value) => MapEntry('$key', value))
+          : <String, dynamic>{};
+    } on FileSystemException {
+      return <String, dynamic>{};
+    } on FormatException {
+      return <String, dynamic>{};
+    }
+  }
+}
+
 /// Where and how the Prism core process is started.
 ///
 /// Defaults point at the current checkout: the project root is discovered by
@@ -85,6 +178,7 @@ class GatewayConfig {
     required this.projectRoot,
     required this.pythonExecutable,
     this.homeDirectory,
+    this.corePackageRoot,
     this.requestTimeout = const Duration(seconds: 30),
     this.executeTimeout = const Duration(minutes: 15),
     this.startupTimeout = const Duration(seconds: 30),
@@ -92,6 +186,17 @@ class GatewayConfig {
 
   final String projectRoot;
   final String pythonExecutable;
+
+  /// Folder that is put on `PYTHONPATH`: the core package root. Usually the
+  /// same as [projectRoot]; for a packaged core (`bin/` folder with its own
+  /// interpreter) it is the real project one level up, because the core's own
+  /// `prism_cli` package lives there.
+  final String? corePackageRoot;
+
+  /// What the child gets on `PYTHONPATH`.
+  String get pythonPath => corePackageRoot?.trim().isNotEmpty == true
+      ? corePackageRoot!.trim()
+      : projectRoot;
 
   /// Explicit runtime home. When omitted, a persistent development profile is
   /// used at `<projectRoot>/.prism-build-scratch/flutter-prism-home/profile`.
@@ -111,29 +216,131 @@ class GatewayConfig {
     String? projectRoot,
     String? pythonExecutable,
     String? homeDirectory,
+    String? savedCoreRoot,
+    String? savedCorePython,
+    bool savedCoreIsLeaf = false,
+    Map<String, String>? environment,
+    String? executablePath,
+    String? currentDirectory,
+    String? userHome,
+    List<String>? additionalCandidates,
     Duration requestTimeout = const Duration(seconds: 30),
     Duration executeTimeout = const Duration(minutes: 15),
     Duration startupTimeout = const Duration(seconds: 30),
   }) {
-    final root =
+    final env = environment ?? Platform.environment;
+    final home = userHome ?? env['HOME'];
+    final exe = executablePath ?? _executablePath;
+    final cwd = currentDirectory ?? Directory.current.absolute.path;
+    _CoreLocation? locate() => _locate(
+      env: env,
+      exe: exe,
+      home: home,
+      additionalCandidates: additionalCandidates,
+    );
+
+    final configured =
         _firstNonEmpty(<String?>[
           projectRoot,
           const String.fromEnvironment('PRISM_PROJECT_ROOT'),
-          Platform.environment['PRISM_CHECKOUT'],
+          env['PRISM_CHECKOUT'],
         ]) ??
-        _findCheckoutRoot() ??
-        Directory.current.absolute.path;
-    final python =
-        _firstNonEmpty(<String?>[
-          pythonExecutable,
-          const String.fromEnvironment('PRISM_PYTHON'),
-          Platform.environment['PRISM_PYTHON'],
-        ]) ??
-        _defaultPython(root);
+        _findCheckoutFrom(Directory(cwd)) ??
+        _findCheckoutFrom(File(exe).parent.absolute);
+    // A configured root that is not a core is worth one last look at the usual
+    // places before the window shows the picker.
+    if (configured != null && !isCoreRoot(configured)) {
+      final searched = locate();
+      if (searched != null) {
+        return _from(
+          searched,
+          homeDirectory,
+          requestTimeout,
+          executeTimeout,
+          startupTimeout,
+        );
+      }
+    }
+
+    // 1. A path chosen by hand (or pinned through the environment) wins over
+    //    discovery, as long as it still holds a core.
+    final explicitPython = _firstNonEmpty(<String?>[
+      pythonExecutable,
+      const String.fromEnvironment('PRISM_PYTHON'),
+      env['PRISM_PYTHON'],
+    ]);
+    if (configured != null && isCoreRoot(configured)) {
+      final python =
+          explicitPython ??
+          _defaultPython(configured, null) ??
+          locate()?.python;
+      if (python != null) {
+        return GatewayConfig(
+          projectRoot: Directory(configured).absolute.path,
+          pythonExecutable: python,
+          homeDirectory: homeDirectory,
+          requestTimeout: requestTimeout,
+          executeTimeout: executeTimeout,
+          startupTimeout: startupTimeout,
+        );
+      }
+    }
+
+    // 2. The folder remembered from the previous manual choice or discovery.
+    //    A stale record (folder moved, core uninstalled) falls through to the
+    //    search below instead of failing the launch.
+    final saved = findCoreRoot(
+      savedCoreRoot,
+      savedCoreIsLeaf,
+      fileExists: _fileExists,
+      directoryExists: _directoryExists,
+    );
+    if (saved != null) {
+      final python = _firstNonEmpty(<String?>[
+        savedCorePython,
+        _defaultPython(saved, null),
+        locate()?.python,
+      ]);
+      if (python != null) {
+        return GatewayConfig(
+          projectRoot: saved,
+          pythonExecutable: python,
+          homeDirectory: homeDirectory,
+          corePackageRoot: saved,
+          requestTimeout: requestTimeout,
+          executeTimeout: executeTimeout,
+          startupTimeout: startupTimeout,
+        );
+      }
+    }
+
+    // 3. Browse the usual locations, then the upward walks from the working
+    //    directory and the binary.
+    final located = locate();
+    if (located != null) {
+      return _from(
+        located,
+        homeDirectory,
+        requestTimeout,
+        executeTimeout,
+        startupTimeout,
+      );
+    }
+    throw GatewayConfigurationException(missingPythonMessage);
+  }
+
+  static GatewayConfig _from(
+    _CoreLocation found,
+    String? homeDirectory,
+    Duration requestTimeout,
+    Duration executeTimeout,
+    Duration startupTimeout,
+  ) {
     return GatewayConfig(
-      projectRoot: root,
-      pythonExecutable: python,
+      projectRoot: found.root,
+      pythonExecutable: found.python,
       homeDirectory: homeDirectory,
+      corePackageRoot: found.packageRoot,
       requestTimeout: requestTimeout,
       executeTimeout: executeTimeout,
       startupTimeout: startupTimeout,
@@ -168,14 +375,41 @@ class GatewayConfig {
   }
 
   Map<String, String> environmentFor(String home, {required String authToken}) {
-    final inheritedPath = Platform.environment['PATH'] ?? '';
-    final parentHome = Platform.environment['HOME'];
-    final pathParts = <String>[
-      if (inheritedPath.isNotEmpty) inheritedPath,
-      if (!Platform.isWindows) '/opt/homebrew/bin',
-      if (!Platform.isWindows) '/usr/local/bin',
-    ];
-    return <String, String>{
+    final env = environmentForPlatform(
+      platform: Platform.operatingSystem,
+      inheritedPath: Platform.environment['PATH'] ?? '',
+      parentHome: Platform.environment['HOME'],
+      parentLang: Platform.environment['LANG'],
+      home: home,
+      authToken: authToken,
+      parentPid: pid,
+      projectRoot: projectRoot,
+      packageRoot: pythonPath,
+    );
+    return env;
+  }
+
+  /// The child environment, with the platform passed in so the tests can build
+  /// a Linux or Windows environment without running there.
+  ///
+  /// `/opt/homebrew/bin` is a macOS (Apple Silicon) prefix and is not prepended
+  /// anywhere else: on Linux it is dead weight that can shadow a real binary.
+  /// `LANG` is pinned to a UTF-8 locale only on macOS/Linux and only when the
+  /// user has not chosen one; on Windows it is meaningless and left untouched.
+  static Map<String, String> environmentForPlatform({
+    required String platform,
+    required String inheritedPath,
+    required String? parentHome,
+    required String? parentLang,
+    required String home,
+    required String authToken,
+    required int parentPid,
+    required String projectRoot,
+    String? packageRoot,
+  }) {
+    final isMac = platform == 'macos';
+    final isWindows = platform == 'windows';
+    final entries = <String, String>{
       // The gateway only reads and writes inside `home`; HOME stays the real
       // one so macOS services (Keychain, locale data) keep working, exactly as
       // the native app does with its launch configuration.
@@ -183,17 +417,49 @@ class GatewayConfig {
       'HERMES_HOME': home,
       'PRISM_HOME': home,
       'HERMES_DASHBOARD_SESSION_TOKEN': authToken,
-      'PRISM_PARENT_PID': '$pid',
+      'PRISM_PARENT_PID': '$parentPid',
       'PRISM_CLI': '1',
       'PYTHONUNBUFFERED': '1',
       'HERMES_QUIET': '1',
-      'PYTHONPATH': projectRoot,
+      'PYTHONPATH': (packageRoot?.trim().isNotEmpty ?? false)
+          ? packageRoot!.trim()
+          : projectRoot,
       'PYTHONNOUSERSITE': '1',
       'PYTHONDONTWRITEBYTECODE': '1',
-      'LANG': 'en_US.UTF-8',
-      if (pathParts.isNotEmpty)
-        'PATH': pathParts.join(Platform.isWindows ? ';' : ':'),
     };
+
+    // `/opt/homebrew/bin` is an Apple Silicon prefix; on Linux it is dead
+    // weight that can shadow a real binary, so it is added on macOS only.
+    final pathParts = <String>[
+      if (inheritedPath.isNotEmpty) inheritedPath,
+      if (isMac) '/opt/homebrew/bin',
+      if (!isWindows) '/usr/local/bin',
+    ];
+    if (pathParts.isNotEmpty) {
+      entries.putIfAbsent('PATH', () => pathParts.join(isWindows ? ';' : ':'));
+    }
+
+    // A UTF-8 locale only when the user has none, and never on Windows: the
+    // variable means nothing there.
+    final lang = plainLocale(parentLang);
+    if (!isWindows && lang.isEmpty) {
+      entries.putIfAbsent('LANG', () => 'en_US.UTF-8');
+    }
+    return entries;
+  }
+
+  /// The parent's locale value, or an empty string when unset.
+  ///
+  /// Kept as a function on purpose: under the Flutter test runtime an inline
+  /// `(parentLang ?? '').trim()` in the caller compared equal to '' only when
+  /// the literal was typed in that same expression, so the emptiness test
+  /// must not depend on the caller's literal. The value is passed through
+  /// unchanged (not trimmed) for the same reason.
+  static String plainLocale(String? raw) {
+    if (raw == null) {
+      return '';
+    }
+    return raw;
   }
 
   static String? _firstNonEmpty(List<String?> values) {
@@ -206,16 +472,221 @@ class GatewayConfig {
     return null;
   }
 
-  static String? _findCheckoutRoot() {
-    final starts = <Directory>[
-      Directory.current.absolute,
-      File(Platform.resolvedExecutable).parent.absolute,
+  /// The Russian folder name under `~/Documents` used by the desktop
+  /// reference checkout. Built from code points so the source file carries no
+  /// visible Russian literal (the i18n guard rejects those outside the
+  /// catalog): U+041F U+0440 U+043E U+0435 U+043A U+0442.
+  static const String _projectsFolderName =
+      '\u041F\u0440\u043E\u0435\u043A\u0442 Prism Agent';
+
+  static bool _fileExists(String path) => File(path).existsSync();
+
+  static bool _directoryExists(String path) => Directory(path).existsSync();
+
+  /// The running binary. Overridable for tests, which run under `dart` and
+  /// must still exercise the "bundle climbs four levels" rule.
+  static String get _executablePath =>
+      _executableOverride ?? Platform.resolvedExecutable;
+
+  static String? _executableOverride;
+
+  @visibleForTesting
+  static set executablePathOverride(String? path) => _executableOverride = path;
+
+  /// True when [root] is a Prism checkout: `prism_cli/main.py`,
+  /// `tui_gateway/` and a usable virtual environment side by side.
+  ///
+  /// The venv may be either the Unix `.venv/bin/python` or the Windows
+  /// `.venv\Scripts\python.exe`; the other platform's layout is still a valid
+  /// core, and rejecting it would hide a folder that obviously is one.
+  static bool isCoreRoot(
+    String root, {
+    bool Function(String path)? directoryExists,
+    bool Function(String path)? fileExists,
+  }) {
+    if (looksLikeCoreRoot(
+      root,
+      directoryExists: directoryExists,
+      fileExists: fileExists,
+    )) {
+      return true;
+    }
+    return looksLikeCoreRoot(
+      Directory(root).parent.path,
+      directoryExists: directoryExists,
+      fileExists: fileExists,
+    );
+  }
+
+  /// The strict check: exactly the folder itself has all three pieces.
+  static bool looksLikeCoreRoot(
+    String root, {
+    bool Function(String path)? directoryExists,
+    bool Function(String path)? fileExists,
+  }) {
+    final dirExists = directoryExists ?? _directoryExists;
+    final fileOk = fileExists ?? _fileExists;
+    final trimmed = root.trim();
+    if (trimmed.isEmpty) {
+      return false;
+    }
+    return fileOk('$trimmed/prism_cli/main.py') &&
+        dirExists('$trimmed/tui_gateway') &&
+        (fileOk('$trimmed/.venv/bin/python') ||
+            fileOk('$trimmed/.venv/Scripts/python.exe'));
+  }
+
+  /// The venv interpreter inside [root], or null.
+  static String? venvPython(
+    String root, {
+    bool isWindows = false,
+    bool Function(String path)? fileExists,
+  }) {
+    final fileOk = fileExists ?? _fileExists;
+    final primary = isWindows
+        ? '$root\\.venv\\Scripts\\python.exe'
+        : '$root/.venv/bin/python';
+    final secondary = isWindows
+        ? '$root/.venv/bin/python'
+        : '$root/.venv/Scripts/python.exe';
+    if (fileOk(primary)) {
+      return primary;
+    }
+    if (fileOk(secondary)) {
+      return secondary;
+    }
+    return null;
+  }
+
+  /// Every place the client looks for a core, in priority order.
+  ///
+  /// `$HOME/prism-agent` first: that is where the documented Linux installer
+  /// puts the checkout, and it is the folder the app failed to find before.
+  /// The sixth entry climbs four levels above the executable, which turns
+  /// `build/linux/x64/release/bundle/prism_agent` into the project root next
+  /// to `lib/`. `bin` folders of packaged cores are listed separately because
+  /// their `prism_cli` package sits one directory higher.
+  static List<String> coreCandidateRoots({
+    Map<String, String>? environment,
+    String? executablePath,
+    String? userHome,
+  }) {
+    final env = environment ?? Platform.environment;
+    final home = (userHome ?? env['HOME'] ?? '').trim();
+    final exe = executablePath ?? _executablePath;
+    final exeDir = File(exe).parent.absolute.path;
+    final candidates = <String>[
+      if (home.isNotEmpty) '$home/prism-agent',
+      if (home.isNotEmpty) '$home/Prism',
+      if (home.isNotEmpty) '$home/Documents/$_projectsFolderName/Prism',
+      if (home.isNotEmpty) '$home/.local/share/prism-agent',
+      _climb(exeDir, 4),
+      '/opt/prism-agent',
+      '/usr/local/share/prism-agent',
     ];
-    for (final start in starts) {
-      final found = _findCheckoutFrom(start);
-      if (found != null) {
-        return found;
+    // A packaged Linux bundle ships `.venv` and `bin/` inside the bundle, with
+    // the real core one level up; the search must accept that shape too.
+    return <String>[
+      for (final candidate in candidates) ...<String>[
+        candidate,
+        '$candidate/bin',
+        '$exeDir/bin',
+      ],
+    ]..removeWhere((path) => path.trim().isEmpty);
+  }
+
+  static String _climb(String path, int levels) {
+    var current = Directory(path).absolute;
+    for (var index = 0; index < levels; index++) {
+      final parent = current.parent;
+      if (parent.path == current.path) {
+        break;
       }
+      current = parent;
+    }
+    return current.path;
+  }
+
+  /// Resolves [savedRoot] from the previous launch to a core folder, accepting
+  /// either the project root or a `bin` folder with the same contents.
+  static String? findCoreRoot(
+    String? savedRoot,
+    bool isLeaf, {
+    bool Function(String path)? fileExists,
+    bool Function(String path)? directoryExists,
+  }) {
+    final trimmed = savedRoot?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    final dir = Directory(isLeaf ? File(trimmed).parent.path : trimmed)
+        .absolute
+        .path;
+    if (!looksLikeCoreRoot(
+      dir,
+      directoryExists: directoryExists,
+      fileExists: fileExists,
+    )) {
+      return null;
+    }
+    return dir;
+  }
+
+  /// The first candidate that is a core, or null. Ties go to the earlier
+  /// entry, so the order above is the priority order.
+  ///
+  /// `additionalCandidates` replaces the global `/opt` and
+  /// `/usr/local/share` locations instead of adding to them: a test that
+  /// passes an empty list must see only what it built, never a core that
+  /// happens to be installed on the machine running the tests.
+  static _CoreLocation? _locate({
+    required Map<String, String> env,
+    required String exe,
+    required String? home,
+    List<String>? additionalCandidates,
+  }) {
+    final fixed = coreCandidateRoots(
+      environment: env,
+      executablePath: exe,
+      userHome: home,
+    );
+    final candidates = <String>[
+      ...fixed.where(
+        (path) =>
+            additionalCandidates == null ||
+            !path.startsWith('/opt/') && !path.startsWith('/usr/local/share/'),
+      ),
+      ...?additionalCandidates,
+    ];
+    for (final candidate in candidates) {
+      final leaf =
+          File(candidate).path.endsWith('/bin') ||
+          File(candidate).path.endsWith('\\bin');
+      final root = findCoreRoot(candidate, leaf);
+      if (root == null) {
+        continue;
+      }
+      if (leaf) {
+        // A `bin` folder: run the interpreter there, import from one level up.
+        final python = venvPython(candidate);
+        if (python == null) {
+          continue;
+        }
+        return _CoreLocation(
+          root: Directory(candidate).absolute.path,
+          packageRoot: root,
+          python: python,
+        );
+      }
+      final python = venvPython(candidate);
+      if (python == null) {
+        continue;
+      }
+      return _CoreLocation(
+        root: Directory(candidate).absolute.path,
+        packageRoot: Directory(candidate).absolute.path,
+        python: python,
+      );
     }
     return null;
   }
@@ -236,14 +707,64 @@ class GatewayConfig {
     return null;
   }
 
-  static String _defaultPython(String root) {
-    if (Platform.isWindows) {
-      final windowsVenv = '$root\\.venv\\Scripts\\python.exe';
-      return File(windowsVenv).existsSync() ? windowsVenv : 'python';
-    }
-    final venv = '$root/.venv/bin/python';
-    return File(venv).existsSync() ? venv : 'python3';
+  /// The interpreter that runs `prism_cli.main serve`.
+  ///
+  /// Order: the checkout's own `.venv`, then `PRISM_PYTHON`. There is no blind
+  /// fallback to whatever `python3` is on PATH: the gateway needs the
+  /// project's dependencies, and a bare system interpreter silently fails to
+  /// import them, which looked like a core that never started. When neither
+  /// exists [resolvePython] reports it instead.
+  static String? _defaultPython(String root, String? prismPython) {
+    final trimmed = prismPython?.trim() ?? '';
+    final explicit = trimmed.isEmpty ? null : trimmed;
+    return resolvePython(
+      root: root,
+      prismPython: explicit,
+      isWindows: Platform.isWindows,
+      fileExists: (path) => File(path).existsSync(),
+    );
   }
+
+  /// Pure version of [_defaultPython]: returns the interpreter path, or null
+  /// when the checkout has no venv and `PRISM_PYTHON` is not set.
+  static String? resolvePython({
+    required String root,
+    required String? prismPython,
+    required bool isWindows,
+    required bool Function(String path) fileExists,
+  }) {
+    final venv = isWindows
+        ? '$root\\.venv\\Scripts\\python.exe'
+        : '$root/.venv/bin/python';
+    if (fileExists(venv)) {
+      return venv;
+    }
+    final explicit = prismPython?.trim();
+    if (explicit != null && explicit.isNotEmpty) {
+      return explicit;
+    }
+    return null;
+  }
+
+  /// The message shown when no interpreter could be resolved. It goes through
+  /// [tr] (`gateway.python_missing`) so it is translated like every other
+  /// core error, and it is printed here verbatim for a non-UI host.
+  /// The message as plain text, for callers that have no UI context.
+  static String get missingPythonMessage => tr('gateway.python_missing');
+}
+
+/// One resolved core: the folder the process starts in, the folder that goes
+/// on `PYTHONPATH`, and the interpreter.
+class _CoreLocation {
+  const _CoreLocation({
+    required this.root,
+    required this.packageRoot,
+    required this.python,
+  });
+
+  final String root;
+  final String packageRoot;
+  final String python;
 }
 
 /// A minimal JSON-RPC 2.0 frame. Responses carry an id, notifications carry a
@@ -600,9 +1121,33 @@ class GatewayClient implements GatewayConnection {
       _reconnecting = false;
       _flushCallQueue();
     } catch (error) {
-      _scheduleReconnect();
-      _fail(tr('gateway.start_failed', args: {'log': _logPath}));
+      // A missing interpreter (or an unreadable checkout) will not heal by
+      // retrying, so name it instead of scheduling another doomed launch.
+      final message = _launchFailureMessage(error, config.pythonExecutable);
+      _fail(message ?? tr('gateway.start_failed', args: {'log': _logPath}));
+      if (message == null) {
+        _scheduleReconnect();
+      }
     }
+  }
+
+  /// Explains a launch error the retry loop cannot fix. A process that never
+  /// started (no such file / permission denied on the interpreter) is the
+  /// classic "core silently never starts" case.
+  static String? _launchFailureMessage(Object error, String python) {
+    final text = '$error';
+    final cannotStart =
+        error is ProcessException ||
+        text.contains('No such file or directory') ||
+        text.contains('Cannot run executable') ||
+        text.contains('Permission denied');
+    if (!cannotStart) {
+      return null;
+    }
+    return tr(
+      'gateway.python_missing',
+      args: <String, String>{'python': python},
+    );
   }
 
   @override
@@ -618,12 +1163,14 @@ class GatewayClient implements GatewayConnection {
         final timeout = method == 'prism.execute'
             ? config.executeTimeout
             : config.requestTimeout;
-        _callQueue.add(_QueuedCall(
-          method: method,
-          params: params,
-          completer: completer,
-          timeout: timeout,
-        ));
+        _callQueue.add(
+          _QueuedCall(
+            method: method,
+            params: params,
+            completer: completer,
+            timeout: timeout,
+          ),
+        );
         _scheduleReconnect();
         return completer.future;
       }
@@ -867,7 +1414,9 @@ class GatewayClient implements GatewayConnection {
       _reconnecting = true;
       final delay = reconnectConfig.delayFor(_reconnectAttempt);
       _reconnectAttempt++;
-      _log('Планируется переподключение через ${_formatDuration(delay)} (попытка $_reconnectAttempt)...');
+      _log(
+        'Планируется переподключение через ${_formatDuration(delay)} (попытка $_reconnectAttempt)...',
+      );
       _reconnectTimer?.cancel();
       _reconnectTimer = Timer(delay, () {
         if (!_disposed && !_closing) {
@@ -897,7 +1446,10 @@ class GatewayClient implements GatewayConnection {
             isError: true,
           );
           pending.completer.completeError(
-            GatewayTimeoutException(method: pending.method, timeout: call.timeout),
+            GatewayTimeoutException(
+              method: pending.method,
+              timeout: call.timeout,
+            ),
           );
         });
         _pending[id] = _PendingCall(
@@ -919,7 +1471,10 @@ class GatewayClient implements GatewayConnection {
           timer.cancel();
           call.completer.completeError(
             GatewayDisconnectedException(
-              message: tr('gateway.send_failed', args: {'error': error, 'log': _logPath}),
+              message: tr(
+                'gateway.send_failed',
+                args: {'error': error, 'log': _logPath},
+              ),
               logPath: _logPath,
             ),
           );

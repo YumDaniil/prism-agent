@@ -10,6 +10,7 @@ import 'package:prism_agent/ui/chat_screen.dart';
 import 'package:prism_agent/ui/theme.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 PrismModeStore _tempStore() {
   final dir = Directory.systemTemp.createTempSync('prism-i18n-');
@@ -80,6 +81,9 @@ void main() {
     final store = _tempStore();
     await _pumpChat(tester, store);
 
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
     expect(
@@ -113,6 +117,9 @@ void main() {
     await _pumpChat(tester, store);
     expect(find.text('New Chat'), findsWidgets);
 
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
     await _chooseLanguage(tester, 'Russian');

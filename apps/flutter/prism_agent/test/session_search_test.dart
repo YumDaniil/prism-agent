@@ -6,6 +6,7 @@ import 'package:prism_agent/ui/theme.dart';
 import 'package:prism_agent/ui/widgets/message_bubble.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 DateTime _at(DateTime now, int daysAgo, {int hour = 12, int minute = 0}) {
   final day = now.subtract(Duration(days: daysAgo));
@@ -98,6 +99,7 @@ Future<void> _pumpApp(WidgetTester tester, ChatController controller) async {
 }
 
 Future<void> _search(WidgetTester tester, String query) async {
+  await openChatPanel(tester);
   await tester.enterText(find.byKey(const Key('sidebar_search')), query);
   await tester.pump(const Duration(milliseconds: 251));
   await tester.pumpAndSettle();
@@ -365,6 +367,7 @@ void main() {
 
     // One character is below the launch threshold: no new RPC, and the list
     // returns to the normal chat list instead of claiming a match.
+    await openChatPanel(tester);
     await tester.enterText(find.byKey(const Key('sidebar_search')), '%');
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
@@ -561,6 +564,7 @@ void main() {
     await controller.connect();
     await _pumpApp(tester, controller);
 
+    await openChatPanel(tester);
     await tester.enterText(find.byKey(const Key('sidebar_search')), 'поиск');
     await tester.pump(const Duration(milliseconds: 120));
     expect(gateway.searchCalls, isEmpty);

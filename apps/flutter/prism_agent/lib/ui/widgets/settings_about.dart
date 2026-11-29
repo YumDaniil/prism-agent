@@ -973,9 +973,19 @@ List<PrismShortcutSpec> get prismShortcutRows => <PrismShortcutSpec>[
     keys: '⌘ N',
   ),
   PrismShortcutSpec(
-    id: 'new_chat_legacy',
-    title: tr('settings.shortcuts.new_chat_old'),
+    id: 'new_tab',
+    title: tr('settings.shortcuts.new_tab'),
     keys: '⌘ T',
+  ),
+  PrismShortcutSpec(
+    id: 'select_tab',
+    title: tr('settings.shortcuts.select_tab'),
+    keys: '⌘/Ctrl 1…9',
+  ),
+  PrismShortcutSpec(
+    id: 'close_tab',
+    title: tr('settings.shortcuts.close_tab'),
+    keys: '⌘W / Ctrl+W',
   ),
   PrismShortcutSpec(
     id: 'escape',

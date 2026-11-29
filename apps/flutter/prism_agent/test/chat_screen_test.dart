@@ -8,8 +8,10 @@ import 'package:prism_agent/ui/markdown/markdown_body.dart';
 import 'package:prism_agent/ui/theme.dart';
 import 'package:prism_agent/ui/widgets/chat_header.dart';
 import 'package:prism_agent/ui/widgets/command_center.dart';
+import 'package:prism_agent/ui/widgets/composer.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 /// Returns the Text inside a PrismText addressed by its public key.
 Text _textOf(WidgetTester tester, Finder finder) {
@@ -51,7 +53,9 @@ GatewayEvent _delta(
 }
 
 Future<void> _pumpApp(WidgetTester tester, ChatController controller) async {
-  tester.view.physicalSize = const Size(1280, 820);
+  // A maximised desktop window: 0.1.11.7 gave the workspace the whole width,
+  // so the chrome (composer, header actions) has to fit at a real size.
+  tester.view.physicalSize = const Size(1280, 1100);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -61,6 +65,7 @@ Future<void> _pumpApp(WidgetTester tester, ChatController controller) async {
       home: ChatScreen(controller: controller),
     ),
   );
+
 }
 
 Future<void> _pressComposerShortcut(
@@ -101,38 +106,23 @@ void main() {
     await _pumpApp(tester, controller);
     await tester.pumpAndSettle();
 
+    // The chat panel floats over the workspace (0.1.11.7): it opens from the
+    // header and takes no width from the transcript or composer.
+    await openChatPanel(tester);
     // Sidebar: fixed 268, brand, new chat, search, section and bottom links.
     expect(find.byKey(const Key('chat_sidebar')), findsOneWidget);
     expect(tester.getSize(find.byKey(const Key('chat_sidebar'))).width, 268);
     expect(find.byKey(const Key('sidebar_logo')), findsOneWidget);
     expect(find.text('Prism'), findsOneWidget);
     expect(find.text('рабочее пространство'), findsOneWidget);
-    expect(find.text('Новый чат'), findsNWidgets(3));
+    // «Новый чат» in the panel, and the same words as the draft header title.
+    expect(find.text('Новый чат'), findsNWidgets(2));
     expect(find.byKey(const Key('sidebar_search')), findsOneWidget);
     expect(find.text('Поиск по чатам и сообщениям…'), findsOneWidget);
     expect(find.text('⌘F'), findsOneWidget);
     expect(find.text('ЧАТЫ'), findsOneWidget);
     expect(find.text('Командный центр'), findsOneWidget);
     expect(find.text('Настройки'), findsOneWidget);
-
-    final selectedTile = tester.widget<Container>(
-      find
-          .descendant(
-            of: find.byKey(const Key('session_tile_local-0')),
-            matching: find.byType(Container),
-          )
-          .first,
-    );
-    final selectedDecoration = selectedTile.decoration! as BoxDecoration;
-    expect(
-      selectedDecoration.color,
-      PrismColors.neutralAccent.withValues(alpha: 0.11),
-    );
-    expect((selectedDecoration.borderRadius! as BorderRadius).topLeft.x, 6);
-    expect(
-      selectedDecoration.border,
-      Border.all(color: PrismColors.neutralAccent.withValues(alpha: 0.13)),
-    );
 
     final searchBox = tester.widget<Container>(
       find
@@ -194,9 +184,11 @@ void main() {
       find.byKey(const Key('empty_chat_title')),
     );
     expect(emptyTitle.data, ChatScreen.emptyTitle);
-    expect(emptyTitle.style?.fontSize, closeTo(1012 * 0.058, 0.01));
+    // The wordmark is sized from the window it is centred in (LayoutBuilder,
+    // 5.8 % of the available width), so 1280 reads ~74 and 1012 ~59.
+    expect(emptyTitle.style?.fontSize, closeTo(1280 * 0.058, 0.01));
     expect(emptyTitle.style?.fontWeight, FontWeight.w500);
-    expect(emptyTitle.style?.letterSpacing, closeTo(1012 * 0.0093, 0.01));
+    expect(emptyTitle.style?.letterSpacing, closeTo(1280 * 0.0093, 0.01));
     expect(emptyTitle.style?.color, PrismColors.neutralAccent);
     expect(
       find.text('Спросите Prism о чём угодно — ответ появится здесь.'),
@@ -234,6 +226,56 @@ void main() {
     expect(find.byIcon(Icons.person_outline), findsNothing);
   });
 
+  testWidgets('the chat panel lists a selected chat row and floats over the '
+      'workspace', (tester) async {
+    final gateway = FakeGateway(
+      modelIds: const <String>['model-a'],
+      sessionRows: <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 'chat-1',
+          'title': 'Сохранённый чат',
+          'preview': 'Ответ ядра',
+          'started_at': 1.7e9,
+          'last_active': 1.7e9,
+          'message_count': 2,
+          'source': 'prism',
+        },
+      ],
+    );
+    final controller = ChatController(gateway: gateway);
+    addTearDown(controller.dispose);
+    await _pumpApp(tester, controller);
+    await tester.pumpAndSettle();
+    controller.selectChat('stored-chat-1');
+    await tester.pumpAndSettle();
+
+    await openChatPanel(tester);
+
+    // The panel takes no width from the workspace: the composer keeps the
+    // full window width while the panel is open (0.1.11.7).
+    final composer = tester.getSize(find.byType(PrismComposer));
+    expect(composer.width, greaterThanOrEqualTo(1280 - 40));
+
+    final selectedTile = tester.widget<Container>(
+      find
+          .descendant(
+            of: find.byKey(const Key('session_tile_stored-chat-1')),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    final selectedDecoration = selectedTile.decoration! as BoxDecoration;
+    expect(
+      selectedDecoration.color,
+      PrismColors.neutralAccent.withValues(alpha: 0.11),
+    );
+    expect((selectedDecoration.borderRadius! as BorderRadius).topLeft.x, 6);
+    expect(
+      selectedDecoration.border,
+      Border.all(color: PrismColors.neutralAccent.withValues(alpha: 0.13)),
+    );
+  });
+
   testWidgets('header reports key, model count and core status', (
     tester,
   ) async {
@@ -242,6 +284,10 @@ void main() {
     );
     addTearDown(controller.dispose);
     await _pumpApp(tester, controller);
+    if (find.byKey(const Key('sidebar_close')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('sidebar_close')));
+      await tester.pumpAndSettle();
+    }
     await tester.pumpAndSettle();
 
     final keyStatus = _textOf(tester, find.byKey(const Key('key_status')));
@@ -280,11 +326,18 @@ void main() {
       ChatMessage(role: ChatRole.user, text: 'Первый чат'),
     );
     controller.newChat();
-    await tester.pump();
+    await tester.pumpAndSettle();
+    await openChatPanel(tester);
+    await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('session_tile_local-0')), findsOneWidget);
-    expect(find.byKey(const Key('session_tile_local-1')), findsOneWidget);
+    // Both chats are local drafts here (the fake core stores none), so they
+    // are tabs, not sidebar rows (0.1.11.7): a draft becomes a chat row only
+    // when its first message created a core session.
+    expect(find.byKey(const Key('session_tile_local-0')), findsNothing);
+    expect(find.byKey(const Key('session_tile_local-1')), findsNothing);
+    expect(controller.chatListSessions, isEmpty);
 
+    await openChatPanel(tester);
     await tester.enterText(find.byKey(const Key('sidebar_search')), 'ничего');
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
@@ -300,6 +353,10 @@ void main() {
     );
     addTearDown(controller.dispose);
     await _pumpApp(tester, controller);
+    if (find.byKey(const Key('sidebar_close')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('sidebar_close')));
+      await tester.pumpAndSettle();
+    }
 
     expect(find.byKey(const Key('empty_chat_title')), findsOneWidget);
     expect(controller.activeSession.messages, isEmpty);
@@ -312,12 +369,17 @@ void main() {
     final controller = ChatController(gateway: gateway, autoConnect: false);
     addTearDown(controller.dispose);
     await _pumpApp(tester, controller);
+    if (find.byKey(const Key('sidebar_close')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('sidebar_close')));
+      await tester.pumpAndSettle();
+    }
 
     await tester.enterText(
       find.byKey(const Key('composer_input')),
       'Привет, Prism',
     );
     await tester.pump();
+    expect(find.byKey(const Key('chat_sidebar')), findsNothing);
     await tester.tap(find.byKey(const Key('send_message')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
@@ -347,10 +409,20 @@ void main() {
     );
     addTearDown(controller.dispose);
     await _pumpApp(tester, controller);
+    if (find.byKey(const Key('sidebar_close')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('sidebar_close')));
+      await tester.pumpAndSettle();
+    }
 
+    // The launch opens the chat panel over the workspace (showSidebarOnLaunch);
+    // close it so the workspace, not the barrier, takes the taps.
+    if (find.byKey(const Key('sidebar_close')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('sidebar_close')));
+      await tester.pumpAndSettle();
+    }
     await tester.enterText(
       find.byKey(const Key('composer_input')),
-      'Проверка вида',
+      'Привет, Prism',
     );
     await tester.pump();
     await tester.tap(find.byKey(const Key('send_message')));
@@ -358,7 +430,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text('Вы'), findsOneWidget);
-    expect(find.text('Prism'), findsNWidgets(2));
+    // The «Prism» assistant label. The panel's brand is not on screen.
+    expect(find.text('Prism'), findsOneWidget);
     expect(find.byKey(const Key('user_message_block')), findsOneWidget);
     expect(find.byKey(const Key('assistant_message_text')), findsOneWidget);
     expect(find.byKey(const Key('user_message_text')), findsOneWidget);
@@ -414,6 +487,10 @@ void main() {
     );
     addTearDown(controller.dispose);
     await _pumpApp(tester, controller);
+    if (find.byKey(const Key('sidebar_close')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('sidebar_close')));
+      await tester.pumpAndSettle();
+    }
 
     await tester.enterText(find.byKey(const Key('composer_input')), 'Ответь');
     await tester.pump();
@@ -434,6 +511,10 @@ void main() {
     final controller = ChatController(gateway: gateway, autoConnect: false);
     addTearDown(controller.dispose);
     await _pumpApp(tester, controller);
+    if (find.byKey(const Key('sidebar_close')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('sidebar_close')));
+      await tester.pumpAndSettle();
+    }
 
     final field = tester.widget<TextField>(
       find.byKey(const Key('composer_input')),
@@ -466,6 +547,10 @@ void main() {
     final controller = ChatController(gateway: gateway, autoConnect: false);
     addTearDown(controller.dispose);
     await _pumpApp(tester, controller);
+    if (find.byKey(const Key('sidebar_close')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('sidebar_close')));
+      await tester.pumpAndSettle();
+    }
 
     await tester.tap(find.byKey(const Key('composer_input')));
     await tester.pump();
@@ -489,6 +574,10 @@ void main() {
     final controller = ChatController(gateway: gateway, autoConnect: false);
     addTearDown(controller.dispose);
     await _pumpApp(tester, controller);
+    if (find.byKey(const Key('sidebar_close')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('sidebar_close')));
+      await tester.pumpAndSettle();
+    }
 
     final field = tester.widget<TextField>(
       find.byKey(const Key('composer_input')),
@@ -526,6 +615,10 @@ void main() {
     );
     addTearDown(controller.dispose);
     await _pumpApp(tester, controller);
+    if (find.byKey(const Key('sidebar_close')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('sidebar_close')));
+      await tester.pumpAndSettle();
+    }
 
     await tester.enterText(find.byKey(const Key('composer_input')), 'Текст');
     await tester.pump();
@@ -580,6 +673,10 @@ void main() {
 
     await _pumpApp(tester, controller);
     await tester.pump();
+    if (find.byKey(const Key('sidebar_close')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('sidebar_close')));
+      await tester.pumpAndSettle();
+    }
 
     final card = tester.widget<Container>(
       find.byKey(const Key('process_card')),
@@ -651,6 +748,10 @@ void main() {
     );
 
     await _pumpApp(tester, controller);
+    if (find.byKey(const Key('sidebar_close')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('sidebar_close')));
+      await tester.pumpAndSettle();
+    }
 
     await tester.tap(find.byKey(const Key('debug_button')));
     await tester.pumpAndSettle();
@@ -676,6 +777,10 @@ void main() {
     final controller = ChatController(gateway: gateway, autoConnect: false);
     addTearDown(controller.dispose);
     await _pumpApp(tester, controller);
+    if (find.byKey(const Key('sidebar_close')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('sidebar_close')));
+      await tester.pumpAndSettle();
+    }
     await controller.connect();
     await tester.pumpAndSettle();
 
@@ -719,6 +824,10 @@ void main() {
     final controller = ChatController(gateway: gateway, autoConnect: false);
     addTearDown(controller.dispose);
     await _pumpApp(tester, controller);
+    if (find.byKey(const Key('sidebar_close')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('sidebar_close')));
+      await tester.pumpAndSettle();
+    }
     await controller.connect();
     await tester.pumpAndSettle();
 
@@ -740,6 +849,10 @@ void main() {
     final controller = ChatController(gateway: gateway, autoConnect: false);
     addTearDown(controller.dispose);
     await _pumpApp(tester, controller);
+    if (find.byKey(const Key('sidebar_close')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('sidebar_close')));
+      await tester.pumpAndSettle();
+    }
     await controller.connect();
     await tester.pumpAndSettle();
 
@@ -770,6 +883,10 @@ void main() {
     final controller = ChatController(gateway: gateway, autoConnect: false);
     addTearDown(controller.dispose);
     await _pumpApp(tester, controller);
+    if (find.byKey(const Key('sidebar_close')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('sidebar_close')));
+      await tester.pumpAndSettle();
+    }
     await controller.connect();
     await tester.pumpAndSettle();
 
@@ -804,6 +921,10 @@ void main() {
     final controller = ChatController(gateway: gateway, autoConnect: false);
     addTearDown(controller.dispose);
     await _pumpApp(tester, controller);
+    if (find.byKey(const Key('sidebar_close')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('sidebar_close')));
+      await tester.pumpAndSettle();
+    }
     await controller.connect();
     await tester.pump();
 
@@ -833,6 +954,10 @@ void main() {
     final controller = ChatController(gateway: gateway, autoConnect: false);
     addTearDown(controller.dispose);
     await _pumpApp(tester, controller);
+    if (find.byKey(const Key('sidebar_close')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('sidebar_close')));
+      await tester.pumpAndSettle();
+    }
     await controller.connect();
     await tester.pump();
 
@@ -963,33 +1088,46 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('⌘T starts a new chat and ⌘K opens the command search', (
-    tester,
-  ) async {
-    final controller = ChatController(
-      gateway: FakeGateway(modelIds: const <String>['model-a']),
-      autoConnect: false,
-    );
-    addTearDown(controller.dispose);
-    await _pumpApp(tester, controller);
-    await tester.pumpAndSettle();
-    controller.activeSession.messages.add(
-      ChatMessage(role: ChatRole.user, text: 'Первый чат'),
-    );
+  testWidgets(
+    '⌘T opens the chat in a new tab and ⌘K opens the command search',
+    (tester) async {
+      final controller = ChatController(
+        gateway: FakeGateway(modelIds: const <String>['model-a']),
+        autoConnect: false,
+      );
+      addTearDown(controller.dispose);
+      await _pumpApp(tester, controller);
+      if (find.byKey(const Key('sidebar_close')).evaluate().isNotEmpty) {
+        await tester.tap(find.byKey(const Key('sidebar_close')));
+        await tester.pumpAndSettle();
+      }
+      await tester.pumpAndSettle();
+      controller.activeSession.messages.add(
+        ChatMessage(role: ChatRole.user, text: 'Первый чат'),
+      );
 
-    final previousId = controller.activeSession.id;
-    await _pressComposerShortcut(tester, LogicalKeyboardKey.keyT, meta: true);
-    expect(controller.sessions, hasLength(2));
-    expect(controller.activeSession.id, isNot(previousId));
+      final previousId = controller.activeSession.id;
+      expect(controller.openTabIds, <String>[previousId]);
+      await _pressComposerShortcut(tester, LogicalKeyboardKey.keyT, meta: true);
+      expect(controller.sessions, hasLength(2));
+      expect(controller.activeSession.id, isNot(previousId));
+      // ⌘T is a tab, not a plain new chat: both chats are open side by side.
+      expect(controller.openTabIds, <String>[
+        previousId,
+        controller.activeSession.id,
+      ]);
+      expect(controller.openTabIds, hasLength(2));
+      expect(find.byKey(const Key('tab_strip')), findsOneWidget);
 
-    await _pressComposerShortcut(tester, LogicalKeyboardKey.keyK, meta: true);
-    await tester.pumpAndSettle();
-    expect(find.byType(PrismCommandCenter), findsOneWidget);
+      await _pressComposerShortcut(tester, LogicalKeyboardKey.keyK, meta: true);
+      await tester.pumpAndSettle();
+      expect(find.byType(PrismCommandCenter), findsOneWidget);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(find.byType(PrismCommandCenter), findsNothing);
-  });
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(PrismCommandCenter), findsNothing);
+    },
+  );
 
   testWidgets('⌘, opens settings and closes them again', (tester) async {
     final controller = ChatController(
@@ -998,6 +1136,10 @@ void main() {
     );
     addTearDown(controller.dispose);
     await _pumpApp(tester, controller);
+    if (find.byKey(const Key('sidebar_close')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('sidebar_close')));
+      await tester.pumpAndSettle();
+    }
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('composer_input')));

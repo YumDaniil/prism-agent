@@ -100,7 +100,10 @@ class _PrismPopoverAnchorState extends State<PrismPopoverAnchor> {
   }
 
   void _open() {
-    final overlay = Overlay.of(context, rootOverlay: true);
+    // The nearest overlay, so the panel stays inside the window the chip lives
+    // in: opening settings (or the chat panel) must not leave a mode popover
+    // drawn above them from a backdrop that is no longer on top.
+    final overlay = Overlay.of(context);
     final anchorContext = _anchorKey.currentContext;
     final anchorBox = anchorContext?.findRenderObject() as RenderBox?;
     final overlayBox = overlay.context.findRenderObject() as RenderBox?;

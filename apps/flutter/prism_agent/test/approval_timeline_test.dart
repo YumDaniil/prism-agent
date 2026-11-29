@@ -125,25 +125,30 @@ void main() {
     expect(after, lessThan(last));
   });
 
-  testWidgets('a card older than every loaded turn still leads the transcript', (
-    tester,
-  ) async {
-    final controller = _controllerWith(
-      messages: <ChatMessage>[
-        _bubble(ChatRole.user, 'Продолжай в фоне.', DateTime(2026, 11, 19, 12)),
-      ],
-      approvals: <PrismApprovalRequest>[
-        _card('req-old', DateTime(2026, 11, 19, 9)),
-      ],
-    );
-    addTearDown(controller.dispose);
-    await _pump(tester, controller);
+  testWidgets(
+    'a card older than every loaded turn still leads the transcript',
+    (tester) async {
+      final controller = _controllerWith(
+        messages: <ChatMessage>[
+          _bubble(
+            ChatRole.user,
+            'Продолжай в фоне.',
+            DateTime(2026, 11, 19, 12),
+          ),
+        ],
+        approvals: <PrismApprovalRequest>[
+          _card('req-old', DateTime(2026, 11, 19, 9)),
+        ],
+      );
+      addTearDown(controller.dispose);
+      await _pump(tester, controller);
 
-    expect(
-      _cardTop(tester, 'req-old'),
-      lessThan(_bubbleTop(tester, 'Продолжай в фоне.')),
-    );
-  });
+      expect(
+        _cardTop(tester, 'req-old'),
+        lessThan(_bubbleTop(tester, 'Продолжай в фоне.')),
+      );
+    },
+  );
 
   testWidgets('two cards keep their own arrival order inside the timeline', (
     tester,

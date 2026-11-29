@@ -5,6 +5,8 @@
 
 #include "resource.h"
 
+#include <algorithm>
+
 namespace {
 
 /// Window attribute that enables dark mode window decorations.
@@ -122,7 +124,8 @@ Win32Window::~Win32Window() {
 
 bool Win32Window::Create(const std::wstring& title,
                          const Point& origin,
-                         const Size& size) {
+                         const Size& size,
+                         bool centered) {
   Destroy();
 
   const wchar_t* window_class =
@@ -134,10 +137,42 @@ bool Win32Window::Create(const std::wstring& title,
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   double scale_factor = dpi / 96.0;
 
+  int left_px = Scale(origin.x, scale_factor);
+  int top_px = Scale(origin.y, scale_factor);
+  int width_px = Scale(size.width, scale_factor);
+  int height_px = Scale(size.height, scale_factor);
+  if (centered) {
+    // Centre the frame on the monitor's work area (the taskbar excluded),
+    // in physical pixels: the window frame starts being created at the
+    // requested size, so the client area is the same 1180 × 760 box the
+    // other two runners open with.
+    MONITORINFO monitor_info{};
+    monitor_info.cbSize = sizeof(monitor_info);
+    if (GetMonitorInfo(monitor, &monitor_info)) {
+      const int width = Scale(size.width, scale_factor);
+      const int height = Scale(size.height, scale_factor);
+      const int work_width =
+          monitor_info.rcWork.right - monitor_info.rcWork.left;
+      const int work_height =
+          monitor_info.rcWork.bottom - monitor_info.rcWork.top;
+      // Unscaled: 32 logical pixels either way, so a 125% display still
+      // fits in the work area instead of overflowing by the margin itself.
+      const int margin = Scale(32, 1.0);
+      // Never larger than the work area: a display smaller than the default
+      // still gets a window whose title bar and buttons are reachable.
+      const int fitted_width = std::max(0, std::min(width, work_width - margin));
+      const int fitted_height =
+          std::max(0, std::min(height, work_height - margin));
+      left_px = monitor_info.rcWork.left + (work_width - fitted_width) / 2;
+      top_px = monitor_info.rcWork.top + (work_height - fitted_height) / 2;
+      width_px = fitted_width;
+      height_px = fitted_height;
+    }
+  }
+
   HWND window = CreateWindow(
       window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
-      Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
-      Scale(size.width, scale_factor), Scale(size.height, scale_factor),
+      left_px, top_px, width_px, height_px,
       nullptr, nullptr, GetModuleHandle(nullptr), this);
 
   if (!window) {
@@ -179,6 +214,19 @@ Win32Window::MessageHandler(HWND hwnd,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
   switch (message) {
+    case WM_GETMINMAXINFO: {
+      // The same 980 × 620 floor as macOS (`contentMinSize`) and Linux
+      // (`GdkGeometry`): below it the composer and the sidebar stop fitting.
+      // The values are in physical pixels for the current DPI, so the
+      // logical floor is scaled by the monitor's factor, like every other
+      // size this window takes.
+      auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
+      UINT dpi = FlutterDesktopGetDpiForHWND(hwnd);
+      double scale_factor = dpi / 96.0;
+      info->ptMinTrackSize.x = Scale(980, scale_factor);
+      info->ptMinTrackSize.y = Scale(620, scale_factor);
+      return 0;
+    }
     case WM_DESTROY:
       window_handle_ = nullptr;
       Destroy();

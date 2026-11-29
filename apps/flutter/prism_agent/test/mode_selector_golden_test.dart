@@ -8,6 +8,7 @@ import 'package:prism_agent/ui/chat_screen.dart';
 import 'package:prism_agent/ui/theme.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 /// Goldens for the two surfaces this release adds: the header mode picker and
 /// the composer's action catalog. Both live in the root overlay, so the app —
@@ -80,6 +81,9 @@ Future<ChatController> _pumpGolden(WidgetTester tester) async {
     ),
   );
   await tester.pumpAndSettle();
+  // 0.1.11.7: the chat panel floats over the workspace; goldens want it out of
+  // the way so the shot shows the workspace itself.
+  await closeChatPanel(tester);
   return controller;
 }
 

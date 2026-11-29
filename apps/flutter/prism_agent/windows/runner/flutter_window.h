@@ -6,6 +6,7 @@
 
 #include <memory>
 
+#include "prism_native_platform.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -28,6 +29,11 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+
+  // `prism/files`, `prism/system` and `prism/hotkey`. Declared after the
+  // controller so it is destroyed first: its channel handlers point back
+  // into the engine and must be gone before the engine is.
+  std::unique_ptr<prism::PrismNativePlatform> native_platform_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

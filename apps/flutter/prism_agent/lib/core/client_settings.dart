@@ -463,8 +463,8 @@ class PrismRouteState {
       authenticated: keepSavedCredentials
           ? fallback.authenticated
           : (route.authenticatedReported
-              ? route.authenticated
-              : fallback.authenticated),
+                ? route.authenticated
+                : fallback.authenticated),
       authenticatedReported:
           route.authenticatedReported || fallback.authenticatedReported,
       keyHint: keepSavedCredentials

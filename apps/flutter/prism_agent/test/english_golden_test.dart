@@ -9,6 +9,7 @@ import 'package:prism_agent/ui/chat_screen.dart';
 import 'package:prism_agent/ui/theme.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 /// English snapshots for the three key screens. Russian goldens stay in
 /// `test/goldens/` and remain the default-language contract.
@@ -108,6 +109,9 @@ void main() {
   testWidgets('golden: settings in English', (tester) async {
     await _pumpEnglish(tester, height: 1400);
 
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
 
@@ -126,6 +130,9 @@ void main() {
   testWidgets('golden: command center in English', (tester) async {
     await _pumpEnglish(tester);
 
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_command_center')));
     await tester.pumpAndSettle();
 

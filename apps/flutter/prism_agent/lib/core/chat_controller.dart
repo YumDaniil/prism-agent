@@ -10,6 +10,7 @@ import 'client_settings.dart';
 import 'approval.dart';
 import 'attachments.dart';
 import 'chat_layout.dart';
+import 'composer_message_history.dart';
 import 'debug_log.dart';
 import 'gateway_client.dart';
 import 'global_hotkey_controller.dart';
@@ -592,6 +593,8 @@ class ChatController extends ChangeNotifier {
     final first = ChatSession(id: _nextSessionId());
     _sessions.add(first);
     _activeSessionId = first.id;
+    _openTabs.add(first.id);
+    _activeTabId = first.id;
     if (modeStore != null) {
       final preferences = modeStore!.readStartupPreferencesSync();
       final refresh = preferences.refreshSessionsOnLaunch;
@@ -688,11 +691,144 @@ class ChatController extends ChangeNotifier {
   bool _disposed = false;
   int _sessionCounter = 0;
 
+  /// The chat ids shown as tabs, left to right, and the one on screen. A chat
+  /// is shown in a tab once it is opened there: the session that existed at
+  /// launch, a chat picked in the sidebar, or a chat created by ⌘T (which
+  /// always opens a new tab). [openTabIds] is what the strip draws; the
+  /// controller's own chat list stays the single source of truth for the
+  /// transcripts, and a tab is just one of its chats.
+  final List<String> _openTabs = <String>[];
+  String? _activeTabId;
+
+  /// The chat ids shown as tabs, in strip order. Always contains the active
+  /// chat; never empty while a session exists.
+  List<String> get openTabIds => List<String>.unmodifiable(_openTabs);
+
+  /// True while [id] is the empty «Новый чат» tab: a local draft with no
+  /// message and no typed text. It is a tab, not a chat, until its first turn.
+  bool isBlankDraftTab(String id) {
+    final session = _sessionById(id);
+    return session != null && _isPristineDraft(session);
+  }
+
+  /// The tab highlighted in the strip.
+  String get activeTabId => _activeTabId ?? _activeSessionId;
+
+  bool get hasMultipleTabs => _openTabs.length > 1;
+
+  /// True when [id] is open in a tab.
+  bool isTabOpen(String id) => _openTabs.contains(id);
+
+  /// A shorter strip label: the chat's title, or «Новый чат» for a draft.
+  String tabTitleFor(String id) {
+    final session = _sessionById(id);
+    return session?.displayTitle ?? tr('session.new_chat');
+  }
+
+  /// Puts [id] in the strip if it is not there yet and makes it active. The
+  /// tab is inserted after the current one, like a browser's next tab.
+  void _openTabFor(ChatSession session) {
+    if (!_openTabs.contains(session.id)) {
+      final index = _openTabs.indexOf(activeTabId);
+      _openTabs.insert(index < 0 ? _openTabs.length : index + 1, session.id);
+    }
+    _activeTabId = session.id;
+  }
+
+  /// Drops tabs whose chat no longer exists (a deleted chat is gone for good).
+  void _pruneTabs() {
+    _openTabs.removeWhere((id) => _sessionById(id) == null);
+    if (_openTabs.isEmpty && _sessions.isNotEmpty) {
+      _openTabs.add(_activeSessionId);
+    }
+    if (!_openTabs.contains(_activeTabId)) {
+      _activeTabId = _openTabs.contains(_activeSessionId)
+          ? _activeSessionId
+          : _openTabs.isEmpty
+          ? null
+          : _openTabs.first;
+    }
+  }
+
+  /// ⌘/Ctrl+T and the strip's «+»: a fresh chat in its own tab.
+  ///
+  /// One empty draft is enough (0.1.11.7): a tab that already holds an
+  /// untouched «Новый чат» is adopted — made active — instead of a second
+  /// indistinguishable blank tab being stacked next to it. Once that draft has
+  /// text, a core session, or is no longer active, ⌘T adds its own tab again.
+  Future<void> newTab() async {
+    final reusable = openDraftTab;
+    if (reusable != null) {
+      _sessionActionError = null;
+      messageFocus = null;
+      notifyListeners();
+      return;
+    }
+    final session = ChatSession(
+      id: _nextSessionId(),
+      modeId: _preferredModeId ?? selectedModeId,
+    );
+    _sessions.insert(0, session);
+    _activeSessionId = session.id;
+    _openTabs.add(session.id);
+    _activeTabId = session.id;
+    _sessionActionError = null;
+    messageFocus = null;
+    debug.add('Открыта новая вкладка ${session.id}');
+    notifyListeners();
+    final apply = _applyModeDefaultModel(session.modeId);
+    _pendingModeDefaultApply = apply;
+    await apply;
+    if (identical(_pendingModeDefaultApply, apply)) {
+      _pendingModeDefaultApply = null;
+    }
+  }
+
+  /// Switches to the chat behind tab [id]; a tab whose stored chat was never
+  /// read starts loading its transcript, exactly like a sidebar click.
+  void selectTab(String id) {
+    if (!_openTabs.contains(id)) {
+      return;
+    }
+    _activeTabId = id;
+    selectChat(id);
+    notifyListeners();
+  }
+
+  /// Closes tab [id]. The chat itself is kept (it still lives in the sidebar);
+  /// the last remaining tab cannot be closed, because the workspace always
+  /// shows one chat.
+  void closeTab(String id) {
+    if (_openTabs.length <= 1 || !_openTabs.contains(id)) {
+      return;
+    }
+    final index = _openTabs.indexOf(id);
+    _openTabs.removeAt(index);
+    if (_activeTabId == id) {
+      final next = index.clamp(0, _openTabs.length - 1);
+      _activeTabId = _openTabs[next];
+      _activeSessionId = _activeTabId!;
+      messageFocus = null;
+    }
+    final session = _sessionById(_activeTabId ?? '');
+    if (session != null &&
+        session.isStored &&
+        session.messages.isEmpty &&
+        !session.historyLoading) {
+      unawaited(loadSessionHistory(session));
+    }
+    notifyListeners();
+  }
+
   /// Composer text per client chat id, mirroring the reference's
   /// `sendTextsByChat` (`App.swift:514`). Switching chats must never move what
   /// was typed into another draft or lose it before the first turn.
   final Map<String, String> _composerTextByChat = <String, String>{};
   PrismApprovalSettings? _approvalSettings;
+
+  /// What was sent in each chat, recalled with ↑/↓ in the composer — the
+  /// port of `PrismComposerMessageHistory`, one list per chat.
+  final ComposerMessageHistory composerHistory = ComposerMessageHistory();
   final Map<String, Timer> _approvalTimers = <String, Timer>{};
 
   /// False once Core refused `prism.approvals.*` with “method not found”.
@@ -784,6 +920,33 @@ class ChatController extends ChangeNotifier {
   StreamSubscription<GatewayEvent>? _eventSubscription;
 
   List<ChatSession> get sessions => List<ChatSession>.unmodifiable(_sessions);
+
+  /// The chats the sidebar lists: real chats only. A «Новый чат» is a draft —
+  /// it exists as a tab, but until its first message creates a core session
+  /// (0.1.11.7 draft rule) it is not a chat anyone can come back to, so it is
+  /// not a row in the left list.
+  List<ChatSession> get chatListSessions =>
+      List<ChatSession>.unmodifiable(_sessions.where((s) => s.isStored));
+
+  /// The open blank draft the next ⌘/Ctrl+T or «+» reuses, or null when no
+  /// tab holds an untouched draft. Only the active tab counts: a draft parked
+  /// in a background tab with typed text is someone's unsent chat, not a
+  /// placeholder.
+  ChatSession? get openDraftTab {
+    if (!_isPristineDraft(activeSession)) {
+      return null;
+    }
+    return activeSession;
+  }
+
+  bool get hasOpenDraftTab => openDraftTab != null;
+
+  bool _isPristineDraft(ChatSession session) =>
+      session.isDraft &&
+      _openTabs.contains(session.id) &&
+      session.messages.isEmpty &&
+      session.approvals.isEmpty &&
+      composerTextFor(session.id).trim().isEmpty;
 
   ChatSession get activeSession =>
       _sessions.firstWhere((session) => session.id == _activeSessionId);
@@ -1081,6 +1244,20 @@ class ChatController extends ChangeNotifier {
 
   bool get isConnected => _coreStatus == CoreStatus.connected;
 
+  /// Shows a configuration error that no handshake can fix (for example a
+  /// missing Python interpreter). The message stays in [connectionError] so
+  /// the workspace explains what to change instead of showing a bare
+  /// disconnected state.
+  void reportConfigurationError(String message) {
+    _coreStatus = CoreStatus.disconnected;
+    _connectionError = message;
+    _kernelSummary = null;
+    debug.error(message);
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
   /// Handshake used at startup and by the retry button: start the child if
   /// needed, ask what this build supports, then read the configured model.
   Future<void> connect() async {
@@ -1216,14 +1393,11 @@ class ChatController extends ChangeNotifier {
       return;
     }
     try {
-      final result = await gateway.call(
-        'prism.model.select',
-        <String, dynamic>{'provider': provider, 'model': model},
-      );
-      _applyRoutePayload(
-        result,
-        fallback: _route,
-      );
+      final result = await gateway.call('prism.model.select', <String, dynamic>{
+        'provider': provider,
+        'model': model,
+      });
+      _applyRoutePayload(result, fallback: _route);
     } on GatewayRpcException catch (error) {
       if (!error.isMethodNotFound) {
         debug.warning('Не удалось закрепить маршрут: ${error.message}');
@@ -2486,6 +2660,7 @@ class ChatController extends ChangeNotifier {
       // is using right now, exactly like a freshly inserted draft below.
       reusable.modeId = _preferredModeId ?? selectedModeId;
       _selectSession(reusable);
+      _openTabFor(reusable);
       _sessionActionError = null;
       messageFocus = null;
       notifyListeners();
@@ -2509,6 +2684,7 @@ class ChatController extends ChangeNotifier {
     );
     _sessions.insert(0, session);
     _activeSessionId = session.id;
+    _openTabFor(session);
     _sessionActionError = null;
     messageFocus = null;
     debug.add('Открыт черновик ${session.id} (сеанс ядра не создавался)');
@@ -2557,6 +2733,9 @@ class ChatController extends ChangeNotifier {
       return;
     }
     _selectSession(session);
+    // Opening a chat from the sidebar puts it on screen in a tab of its own.
+    _openTabFor(session);
+    notifyListeners();
     if (session.isStored &&
         session.messages.isEmpty &&
         !session.historyLoading) {
@@ -2847,6 +3026,7 @@ class ChatController extends ChangeNotifier {
       }
       _activeSessionId = _sessions.first.id;
     }
+    _pruneTabs();
   }
 
   /// First launch: an untouched draft gives way to the most recent saved chat,
@@ -2929,6 +3109,12 @@ class ChatController extends ChangeNotifier {
         ..addAll(parsed);
       session.messageCount = parsed.length;
       session.historyError = null;
+      // ↑/↓ recalls this chat's own questions, including the ones from before
+      // the client was started.
+      composerHistory.replaceSent(session.id, <String>[
+        for (final message in parsed)
+          if (message.role == ChatRole.user) message.text,
+      ]);
       debug.add('История ${session.storedId}: ${parsed.length} сообщений');
     } on GatewayRpcException catch (error) {
       session.historyError = error.isMethodNotFound
@@ -3044,6 +3230,8 @@ class ChatController extends ChangeNotifier {
     }
     session.messages.clear();
     session.runtimeId = null;
+    // The transcript is gone, so ↑ has nothing left to recall.
+    composerHistory.replaceSent(id, const <String>[]);
     notifyListeners();
     return true;
   }
@@ -3114,6 +3302,7 @@ class ChatController extends ChangeNotifier {
     _sessions.remove(session);
     _selectedActionByChat.remove(id);
     _composerTextByChat.remove(id);
+    composerHistory.retainOnly(_sessions.map((session) => session.id));
     ChatSession? replacement;
     if (_activeSessionId == id) {
       if (_sessions.isEmpty) {
@@ -3127,6 +3316,7 @@ class ChatController extends ChangeNotifier {
       replacement = _sessions.first;
       _activeSessionId = replacement.id;
     }
+    _pruneTabs();
     _sessionActionError = null;
     notifyListeners();
     // Closing a draft lands on a saved chat: its transcript must come from the
@@ -3173,6 +3363,7 @@ class ChatController extends ChangeNotifier {
     // draft is gone even if the core fails afterwards (the reference clears
     // `sendTextsByChat` on submit the same way).
     _composerTextByChat.remove(activeSession.id);
+    composerHistory.recordSent(activeSession.id, text);
     await _sendTurn(
       text,
       appendUserMessage: true,
@@ -4110,7 +4301,9 @@ class ChatController extends ChangeNotifier {
     } on GatewayException catch (error) {
       _connectionError = error.message;
       _coreStatus = CoreStatus.disconnected;
-      debug.error('Не удалось восстановить состояние после переподключения: ${error.message}');
+      debug.error(
+        'Не удалось восстановить состояние после переподключения: ${error.message}',
+      );
     } catch (error) {
       _connectionError = tr('core.connect_failed', args: {'error': error});
       _coreStatus = CoreStatus.disconnected;

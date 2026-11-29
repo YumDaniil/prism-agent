@@ -6,6 +6,7 @@ import 'package:prism_agent/ui/chat_screen.dart';
 import 'package:prism_agent/ui/theme.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 /// Stabilization №8, client half.
 ///
@@ -214,6 +215,9 @@ Future<ChatController> _pumpApp(
 }
 
 Future<void> _openSettings(WidgetTester tester) async {
+  // The chat panel floats over the workspace (0.1.11.7): open it,
+  // then press the bottom destination.
+  await openChatPanel(tester);
   await tester.tap(find.byKey(const Key('sidebar_settings')));
   await tester.pumpAndSettle();
 }

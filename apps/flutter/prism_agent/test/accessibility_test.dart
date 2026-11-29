@@ -11,6 +11,7 @@ import 'package:prism_agent/ui/widgets/approval_card.dart';
 import 'package:prism_agent/ui/widgets/process_section.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 const List<Map<String, dynamic>> _sessions = <Map<String, dynamic>>[
   <String, dynamic>{
@@ -154,11 +155,13 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('pointer-free focus order walks sidebar then composer', (
-    tester,
-  ) async {
+  testWidgets('pointer-free focus order walks the floating panel then the '
+      'composer', (tester) async {
     await _pumpWorkspace(tester);
-    await _tab(tester);
+    // The panel is an overlay over the workspace (0.1.11.7): it is opened
+    // from the header, and its own controls take the keyboard first.
+    await openChatPanel(tester);
+    await _tabTo(tester, const Key('new_chat_button'));
     expect(_focusedKey(), const Key('new_chat_button'));
     await _tab(tester);
     expect(_focusedKey(), const Key('sidebar_search'));
@@ -169,6 +172,8 @@ void main() {
     await _tab(tester, shift: true);
     expect(_focusedKey(), const Key('sidebar_search'));
 
+    // Closing the panel returns the keyboard to the workspace composer.
+    await closeChatPanel(tester);
     await _tabTo(tester, const Key('composer_input'));
     await tester.enterText(find.byKey(const Key('composer_input')), 'текст');
     await tester.pump();
@@ -187,27 +192,43 @@ void main() {
   testWidgets('arrows move through chats and Enter opens the focused row', (
     tester,
   ) async {
+    // The launch may open the chat panel over the workspace
+    // (showSidebarOnLaunch): open or close until it is the panel on top.
     final controller = await _pumpWorkspace(tester);
-    await _tabTo(tester, const Key('session_tile_local-0'));
-    expect(_focusedKey(), const Key('session_tile_local-0'));
+    final close = find.byKey(const Key('sidebar_close'));
+    if (close.evaluate().isNotEmpty) {
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+    }
+    expect(find.byKey(const Key('chat_sidebar')), findsNothing);
+    await openChatPanel(tester);
+    // A draft is a tab, not a chat row (0.1.11.7): the list starts at the
+    // newest stored chat.
+    final rows = <Key>[
+      const Key('session_tile_stored-s2'),
+      const Key('session_tile_stored-s1'),
+    ];
+    await _tabTo(tester, rows.first);
+    expect(_focusedKey(), rows.first);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
-    expect(_focusedKey(), const Key('session_tile_stored-s2'));
+    expect(_focusedKey(), rows.last);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.end);
     await tester.pump();
-    expect(_focusedKey(), const Key('session_tile_stored-s1'));
+    expect(_focusedKey(), rows.last);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.home);
     await tester.pump();
-    expect(_focusedKey(), const Key('session_tile_local-0'));
+    expect(_focusedKey(), rows.first);
+    expect(find.byKey(const Key('session_tile_local-0')), findsNothing);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    expect(controller.activeSession.storedId, 's2');
+    expect(controller.activeSession.storedId, 's1');
   });
 
   testWidgets('escape closes an overlay and returns focus to its opener', (
@@ -237,6 +258,12 @@ void main() {
     'settings keeps Tab inside the modal and Esc restores the opener',
     (tester) async {
       await _pumpWorkspace(tester);
+      // The panel floats over the workspace: open it, then Tab into it. A
+      // pointer-free path: Tab reaches the header's «☰», Enter opens the panel,
+      // and Esc returns the keyboard to that same opener.
+      await tester.tap(find.byKey(const Key('sidebar_toggle')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('chat_sidebar')), findsOneWidget);
       await _tabTo(tester, const Key('sidebar_settings'));
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
@@ -257,7 +284,11 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('settings_window')), findsNothing);
-      expect(_focusedKey(), const Key('sidebar_settings'));
+      // Settings is opened from the floating panel, which closes underneath it
+      // (0.1.11.7); focus returns to the panel's opener in the header, which is
+      // the workspace's first stop.
+      expect(find.byKey(const Key('chat_sidebar')), findsNothing);
+      expect(find.byKey(const Key('sidebar_toggle')), findsOneWidget);
     },
   );
 

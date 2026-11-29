@@ -230,6 +230,89 @@ class _ProviderRow extends StatelessWidget {
   }
 }
 
+/// The empty-profile state of «Провайдеры моделей».
+///
+/// A core that started with a pristine profile answers `provider_configured:
+/// false` and reports no key rows at all. Rendering that as an empty list made
+/// the app look broken; this card says what happened in words, names the
+/// providers the core's catalog offers, and carries one action that opens the
+/// key form, so the user is never left with a blank box.
+class _ProvidersNotConfigured extends StatelessWidget {
+  const _ProvidersNotConfigured({
+    super.key,
+    required this.availableProviders,
+    required this.revealForm,
+  });
+
+  /// Labels from the core's model catalog, minus the custom endpoint: that one
+  /// needs an address as well as a key and has its own card.
+  final List<String> availableProviders;
+  final VoidCallback revealForm;
+
+  @override
+  Widget build(BuildContext context) {
+    final names = availableProviders.toSet().toList();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(13, 0, 13, 13),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: <Widget>[
+          Row(
+            spacing: 6,
+            children: <Widget>[
+              Icon(Icons.key_off_rounded, size: 13, color: PrismColors.muted),
+              Expanded(
+                child: Text(
+                  tr('settings.providers.not_configured'),
+                  key: const Key('settings_providers_not_configured_title'),
+                  style: prismTextStyle(
+                    size: 10.5,
+                    weight: FontWeight.w600,
+                    color: PrismColors.textStrong,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Text(
+            tr('settings.providers.not_configured_desc'),
+            key: const Key('settings_providers_not_configured_desc'),
+            style: prismTextStyle(
+              size: 9.5,
+              height: 1.4,
+              color: PrismColors.muted,
+            ),
+          ),
+          Text(
+            names.isEmpty
+                ? tr('settings.providers.not_configured_none')
+                : tr(
+                    'settings.providers.not_configured_available',
+                    args: <String, Object?>{'list': names.join(', ')},
+                  ),
+            key: const Key('settings_providers_available'),
+            style: prismTextStyle(
+              size: 9,
+              height: 1.35,
+              color: PrismColors.dim,
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: _SettingsButton(
+              key: const Key('settings_providers_add_key'),
+              label: tr('settings.providers.add_key'),
+              prominent: true,
+              onPressed: revealForm,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// The key form of one provider. It keeps the shape of the original card:
 /// the saved mask, a write-only «Новый ключ» field, «Сохранить ключ» and,
 /// when Core can really probe the provider, «Проверить ключ».

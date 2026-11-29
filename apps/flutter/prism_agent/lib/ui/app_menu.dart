@@ -20,6 +20,7 @@ class PrismAppMenuActions {
     required this.openAbout,
     required this.openSettings,
     required this.newChat,
+    this.newTab,
     required this.openCommandCenter,
     required this.openTraining,
     required this.exportChat,
@@ -34,12 +35,17 @@ class PrismAppMenuActions {
     required this.focusComposer,
     required this.sidebarVisible,
     required this.closeWindow,
+    this.closeTab,
+    this.hasMultipleTabs = false,
     required this.openFeedback,
   });
 
   final VoidCallback openAbout;
   final VoidCallback openSettings;
   final VoidCallback newChat;
+
+  /// ⌘T. Null in hosts that do not model tabs.
+  final VoidCallback? newTab;
   final VoidCallback openCommandCenter;
   final VoidCallback openTraining;
   final VoidCallback exportChat;
@@ -61,10 +67,35 @@ class PrismAppMenuActions {
   final VoidCallback focusComposer;
   final bool sidebarVisible;
 
-  /// Window and Help menu: both need AppKit (performClose:, NSWorkspace).
+  /// Window and Help menu. macOS answers both through AppKit
+  /// (`performClose:`, `NSWorkspace`); Linux answers them through the GTK
+  /// runner and Windows through the Win32 runner, both on the same
+  /// `prism/system` channel (`closeWindow`, `openFeedbackEmail`), so every
+  /// item drawn for Windows has a working handler.
   final VoidCallback closeWindow;
+
+  /// ⌘W in the Window menu. Closing a tab and closing the window are one
+  /// AppKit accelerator, so the item is labelled and wired from the tab count:
+  /// several tabs → «Закрыть вкладку» + [closeTab]; one tab → «Закрыть окно» +
+  /// [closeWindow]. The last tab can never be closed this way.
+  final VoidCallback? closeTab;
+  final bool hasMultipleTabs;
   final VoidCallback openFeedback;
 }
+
+/// What [buildPrismAppMenus] may draw: a platform menu bar needs macOS,
+/// Linux or Windows. The Windows runner answers `prism/system` too
+/// (`prism_native_platform.cpp`), so the Window and Help items work there;
+/// only the AppKit-provided entries (hide, quit, zoom) stay absent, which
+/// [buildPrismAppMenus] already guards with `PlatformProvidedMenuItem`.
+bool prismMenuSupportedFor(String platform) =>
+    platform == 'macos' || platform == 'linux' || platform == 'windows';
+
+/// The current host, read once so the rule is testable for every platform on
+/// one machine.
+String get _currentMenuPlatform => Platform.isLinux
+    ? 'linux'
+    : (Platform.isMacOS ? 'macos' : Platform.operatingSystem);
 
 /// Top-level menus, in AppKit order.
 ///
@@ -76,6 +107,11 @@ List<PlatformMenuItem> buildPrismAppMenus(
   bool includePlatformItems = true,
   bool includeShortcuts = true,
 }) {
+  // ⌘ Command → Ctrl, ⌥ Option → Alt off macOS (see `prism_shortcuts.dart`).
+  // On macOS every chord below is exactly the ⌘ one it always was.
+  final isMac = Platform.isMacOS;
+  SingleActivator cmd(LogicalKeyboardKey key) =>
+      PrismShortcutKeys.commandFor(key, isMac: isMac);
   final appItems = <PlatformMenuItem>[
     PlatformMenuItem(
       label: tr('app.menu.about'),
@@ -112,6 +148,12 @@ List<PlatformMenuItem> buildPrismAppMenus(
   }
 
   final minimize = systemItem(PlatformProvidedMenuItemType.minimizeWindow);
+  // One ⌘W, two meanings — and never both menu items claiming it at once.
+  // AppKit lets the first registered item win, so the window's own «Закрыть
+  // окно» keeps its accelerator only while the tab cannot be closed (one tab,
+  // or a workspace overlay owner). Several tabs → the tab item owns it.
+  final closeTabActive = actions.closeTab != null && actions.hasMultipleTabs;
+  final closeWindowShortcut = !closeTabActive;
   final zoomWindow = systemItem(PlatformProvidedMenuItemType.zoomWindow);
   final fullScreen = systemItem(PlatformProvidedMenuItemType.toggleFullScreen);
   final arrangeFront = systemItem(
@@ -128,6 +170,12 @@ List<PlatformMenuItem> buildPrismAppMenus(
           shortcut: includeShortcuts ? PrismShortcutKeys.newChat : null,
           onSelected: actions.newChat,
         ),
+        if (actions.newTab != null)
+          PlatformMenuItem(
+            label: tr('app.menu.new_tab'),
+            shortcut: includeShortcuts ? PrismShortcutKeys.newTab : null,
+            onSelected: actions.newTab,
+          ),
         PlatformMenuItemGroup(
           members: <PlatformMenuItem>[
             PlatformMenuItem(
@@ -154,23 +202,17 @@ List<PlatformMenuItem> buildPrismAppMenus(
       menus: <PlatformMenuItem>[
         PlatformMenuItem(
           label: tr('app.menu.copy'),
-          shortcut: includeShortcuts
-              ? const SingleActivator(LogicalKeyboardKey.keyC, meta: true)
-              : null,
+          shortcut: includeShortcuts ? cmd(LogicalKeyboardKey.keyC) : null,
           onSelected: actions.copySelection,
         ),
         PlatformMenuItem(
           label: tr('app.menu.paste'),
-          shortcut: includeShortcuts
-              ? const SingleActivator(LogicalKeyboardKey.keyV, meta: true)
-              : null,
+          shortcut: includeShortcuts ? cmd(LogicalKeyboardKey.keyV) : null,
           onSelected: actions.paste,
         ),
         PlatformMenuItem(
           label: tr('app.menu.select_all'),
-          shortcut: includeShortcuts
-              ? const SingleActivator(LogicalKeyboardKey.keyA, meta: true)
-              : null,
+          shortcut: includeShortcuts ? cmd(LogicalKeyboardKey.keyA) : null,
           onSelected: actions.selectAll,
         ),
       ],
@@ -233,11 +275,26 @@ List<PlatformMenuItem> buildPrismAppMenus(
         ?minimize,
         PlatformMenuItem(
           label: tr('app.menu.close_window'),
-          shortcut: includeShortcuts
-              ? const SingleActivator(LogicalKeyboardKey.keyW, meta: true)
+          shortcut: includeShortcuts && closeWindowShortcut
+              ? cmd(LogicalKeyboardKey.keyW)
               : null,
           onSelected: actions.closeWindow,
         ),
+        if (actions.closeTab != null)
+          PlatformMenuItem(
+            // §П1: the same ⌘W. With several tabs open the person means «this
+            // tab»; the last tab cannot be closed this way, so that menu item
+            // stays the window's own close and takes the accelerator back.
+            label: actions.hasMultipleTabs
+                ? tr('app.menu.close_tab')
+                : tr('app.menu.close_window'),
+            shortcut: includeShortcuts && closeTabActive
+                ? PrismShortcutKeys.closeTab
+                : null,
+            onSelected: actions.hasMultipleTabs
+                ? actions.closeTab
+                : actions.closeWindow,
+          ),
         if (zoomWindow != null || fullScreen != null)
           PlatformMenuItemGroup(
             members: <PlatformMenuItem>[?zoomWindow, ?fullScreen],
@@ -292,7 +349,7 @@ class PrismAppMenuBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!Platform.isMacOS) {
+    if (!prismMenuSupportedFor(_currentMenuPlatform)) {
       return child;
     }
     final capture = shortcutCapture;

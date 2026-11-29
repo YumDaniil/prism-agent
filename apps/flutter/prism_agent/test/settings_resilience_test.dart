@@ -8,6 +8,7 @@ import 'package:prism_agent/ui/theme.dart';
 import 'package:prism_agent/ui/widgets/settings_window.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 /// Stabilization 0.1.10.52: every settings section is exercised against the
 /// three failure shapes the core can produce — an honest empty answer, a
@@ -226,6 +227,9 @@ void main() {
       emptyCoreAnswers: true,
     );
     await _pumpApp(tester, gateway);
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
 
@@ -257,6 +261,9 @@ void main() {
       },
     );
     await _pumpApp(tester, gateway);
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
 
@@ -291,6 +298,7 @@ void main() {
       },
     );
     await _pumpApp(tester, gateway);
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pump();
 
@@ -326,6 +334,9 @@ void main() {
       settingsError: 'ядро не ответило',
     );
     await _pumpApp(tester, gateway);
+    // The chat panel floats over the workspace (0.1.11.7): open it,
+    // then press the bottom destination.
+    await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
     await tester.pumpAndSettle();
 

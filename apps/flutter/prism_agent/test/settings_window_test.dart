@@ -20,6 +20,7 @@ import 'package:prism_agent/ui/widgets/process_section.dart';
 import 'package:prism_agent/ui/widgets/settings_window.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 Future<ChatController> _pumpApp(
   WidgetTester tester, {
@@ -61,6 +62,9 @@ Future<ChatController> _pumpApp(
 }
 
 Future<void> _openSettings(WidgetTester tester) async {
+  // The chat panel floats over the workspace (0.1.11.7): open it,
+  // then press the bottom destination.
+  await openChatPanel(tester);
   await tester.tap(find.byKey(const Key('sidebar_settings')));
   await tester.pumpAndSettle();
 }
@@ -1036,6 +1040,7 @@ void main() {
   testWidgets('recording ⌘N suspends the menu and captures the chord', (
     tester,
   ) async {
+    // The menu suspension is the macOS app menu's own contract.
     if (!Platform.isMacOS) {
       return;
     }
@@ -1081,10 +1086,7 @@ void main() {
     expect(_menuItem(tester, 'Новый чат')!.shortcut, isNull);
     expect(_menuItem(tester, 'Настройки…')!.shortcut, isNull);
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyN);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyN);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await _pressPrimaryModifierPlus(tester, LogicalKeyboardKey.keyN);
     await tester.pumpAndSettle();
 
     expect(controller.hotKey.spec.displayText, '⌘N');
@@ -3456,6 +3458,24 @@ void main() {
 
 /// Scriptable runner for the settings block. Mirrors the native rule that a
 /// refused chord leaves the previous registration in place.
+/// Presses the platform's Command key (⌘ on macOS, Ctrl elsewhere) plus [key].
+///
+/// The recorder stores the physical modifiers it saw, so a test that
+/// presses Meta on Linux would record a chord the real keyboard cannot make
+/// there. The platform probe keeps these tests honest on every host.
+Future<void> _pressPrimaryModifierPlus(
+  WidgetTester tester,
+  LogicalKeyboardKey key,
+) async {
+  final modifier = Platform.isMacOS
+      ? LogicalKeyboardKey.metaLeft
+      : LogicalKeyboardKey.controlLeft;
+  await tester.sendKeyDownEvent(modifier);
+  await tester.sendKeyDownEvent(key);
+  await tester.sendKeyUpEvent(key);
+  await tester.sendKeyUpEvent(modifier);
+}
+
 class _FakeHotKeyBridge implements PrismHotKeyBridge {
   PrismHotKeySpec? active;
   final Set<PrismHotKeySpec> taken = <PrismHotKeySpec>{};

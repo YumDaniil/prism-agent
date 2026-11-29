@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 
 /// Why a chord could not be turned into a [PrismHotKeySpec].
@@ -42,12 +44,29 @@ class PrismHotKeySpec {
   final bool shift;
   final bool meta;
 
-  /// The reference's default, `PrismGlobalHotKeySpec.optionCommandP`.
-  static const PrismHotKeySpec defaultSpec = PrismHotKeySpec(
+  /// The reference's default, `PrismGlobalHotKeySpec.optionCommandP` (⌥⌘P).
+  static const PrismHotKeySpec optionCommandP = PrismHotKeySpec(
     key: 'P',
     alt: true,
     meta: true,
   );
+
+  /// ⌃⌥P — the same chord after the owner's rule (Command → Control,
+  /// Option → Alt) off macOS.
+  static const PrismHotKeySpec controlAltP = PrismHotKeySpec(
+    key: 'P',
+    control: true,
+    alt: true,
+  );
+
+  /// The default chord for [isMac]'s platform: ⌥⌘P on macOS, Ctrl+Alt+P
+  /// everywhere else. On Windows/Linux `meta` is the Win/Super key, which is
+  /// reserved by the shell, so the system-wide chord must not use it.
+  static PrismHotKeySpec defaultFor(bool isMac) =>
+      isMac ? optionCommandP : controlAltP;
+
+  /// The default chord for the platform this build runs on.
+  static PrismHotKeySpec get defaultSpec => defaultFor(Platform.isMacOS);
 
   /// At least one of ⌘, ⌥ or ⌃. Shift alone is not accepted: a global
   /// `⇧P` would steal an ordinary capital letter from every application.

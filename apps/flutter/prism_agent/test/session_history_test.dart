@@ -7,6 +7,7 @@ import 'package:prism_agent/ui/chat_screen.dart';
 import 'package:prism_agent/ui/theme.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 DateTime _at(DateTime now, int daysAgo, {int hour = 12}) {
   final day = now.subtract(Duration(days: daysAgo));
@@ -492,6 +493,7 @@ void main() {
     expect(find.byKey(const Key('session_tile_stored-s1')), findsOneWidget);
     expect(find.byKey(const Key('session_tile_stored-s2')), findsOneWidget);
 
+    await openChatPanel(tester);
     await tester.enterText(find.byKey(const Key('sidebar_search')), 'отчёт');
     await tester.pump();
 

@@ -8,6 +8,7 @@ import 'package:prism_agent/ui/theme.dart';
 import 'package:prism_agent/ui/widgets/chat_sidebar.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 Future<void> _loadFont(String family, String path) async {
   final bytes = await File(path).readAsBytes();
@@ -204,6 +205,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await openChatPanel(tester);
     await tester.enterText(find.byKey(const Key('sidebar_search')), 'поиск');
     await tester.pump(const Duration(milliseconds: 260));
     await tester.pumpAndSettle();

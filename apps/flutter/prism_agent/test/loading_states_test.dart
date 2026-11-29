@@ -12,6 +12,7 @@ import 'package:prism_agent/ui/widgets/model_picker.dart';
 import 'package:prism_agent/ui/widgets/prism_skeleton.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/sidebar_panel.dart';
 
 double _epoch(DateTime time) => time.millisecondsSinceEpoch / 1000.0;
 
@@ -166,6 +167,7 @@ void main() {
     final controller = ChatController(gateway: gateway, autoConnect: false);
     addTearDown(controller.dispose);
     await _pump(tester, ChatScreen(controller: controller));
+    await closeChatPanel(tester);
     await controller.connect();
     await tester.pump();
 

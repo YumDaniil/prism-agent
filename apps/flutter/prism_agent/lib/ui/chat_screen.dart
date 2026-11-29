@@ -19,6 +19,7 @@ import 'widgets/approval_card.dart';
 import 'widgets/auto_approve_banner.dart';
 import 'widgets/chat_header.dart';
 import 'widgets/chat_sidebar.dart';
+import 'widgets/chat_tabs.dart';
 import 'widgets/command_center.dart';
 import 'widgets/composer.dart';
 import 'widgets/debug_panel.dart';
@@ -437,14 +438,26 @@ class _ChatScreenState extends State<ChatScreen> {
       widget.systemActions ?? _defaultSystemActions;
 
   void _toggleSidebar() {
-    // In compact mode the sidebar is hidden by policy, not by this switch.
-    // The header button therefore restores a normal window before toggling.
+    // A sidebar request in compact mode is a request to see the panel, not an
+    // appearance edit: opening it must not silently turn compact mode off on
+    // the next launch. Only the ⌘Ж command owns that switch, and the panel is
+    // already floating above the compact workspace when the preference asked
+    // for it, so there is nothing to add here.
     if (widget.controller.compactWindow) {
-      unawaited(widget.controller.setCompactWindow(false));
-      setState(() => _sidebarVisible = true);
       return;
     }
     setState(() => _sidebarVisible = !_sidebarVisible);
+  }
+
+  /// Closes the floating chat panel. The workspace underneath never changed
+  /// width, so this only drops the overlay and returns the caret where the
+  /// person was typing.
+  void _dismissSidebar() {
+    if (!_sidebarVisible) {
+      return;
+    }
+    setState(() => _sidebarVisible = false);
+    _composerFocus.requestFocus();
   }
 
   /// ⌘Ж on a Russian layout (the physical `;` key): the reference's compact
@@ -516,8 +529,16 @@ class _ChatScreenState extends State<ChatScreen> {
   /// the sidebar steps aside, so the overlay spans the whole window instead of
   /// only the workspace column to its right.
   void _setOverlay(_WorkspaceOverlay overlay) {
-    final leaving = _overlay != _WorkspaceOverlay.none && overlay == _WorkspaceOverlay.none;
-    setState(() => _overlay = overlay);
+    final leaving =
+        _overlay != _WorkspaceOverlay.none && overlay == _WorkspaceOverlay.none;
+    setState(() {
+      _overlay = overlay;
+      // An overlay owns the window: the floating chat panel is hidden under it
+      // so it cannot reappear over the settings frame later.
+      if (overlay != _WorkspaceOverlay.none) {
+        _sidebarVisible = false;
+      }
+    });
     if (leaving) {
       _restoreOverlayFocus();
     }
@@ -526,10 +547,13 @@ class _ChatScreenState extends State<ChatScreen> {
   /// Whether the sidebar takes part in the row. Only the command centre takes
   /// the whole window (0.1.10.60 width contract); every other overlay keeps
   /// the sidebar so it can still be reached and its focus restored.
+  /// 0.1.11.7: the panel floats over the workspace, so it may stay visible
+  /// while a transcript tap or a keyboard shortcut is meant for the workspace
+  /// underneath. Only the command centre claims the whole window.
   bool get _sidebarShown =>
       _sidebarVisible &&
       !widget.controller.compactWindow &&
-      _overlay != _WorkspaceOverlay.commandCenter;
+      _overlay == _WorkspaceOverlay.none;
 
   void _rememberOverlayFocus() {
     if (_overlay != _WorkspaceOverlay.none) {
@@ -583,6 +607,51 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _newChat() {
     unawaited(widget.controller.newChat());
+    _afterNewChat();
+  }
+
+  /// ⌘/Ctrl+T: a new chat in a new tab, leaving the current one untouched.
+  void _newTab() {
+    unawaited(widget.controller.newTab());
+    _afterNewChat();
+  }
+
+  /// ⌘/Ctrl+1 … ⌘/Ctrl+9: switches to the tab at [index] (0 = leftmost).
+  ///
+  /// A number past the last open tab does nothing at all — no new chat, no
+  /// wrap-around — so a stray chord can never change what is on screen.
+  void _selectTabAt(int index) {
+    final tabs = widget.controller.openTabIds;
+    if (index < 0 || index >= tabs.length) {
+      return;
+    }
+    if (tabs[index] == widget.controller.activeTabId) {
+      return;
+    }
+    widget.controller.selectTab(tabs[index]);
+    if (_overlay != _WorkspaceOverlay.none) {
+      _setOverlay(_WorkspaceOverlay.none);
+    }
+  }
+
+  /// Whether ⌘/Ctrl+W should close a tab rather than the window: true only
+  /// while more than one tab is open. A workspace overlay (settings, command
+  /// centre) owns the window and keeps the old Esc-style dismissal path, so
+  /// the chord is not stolen from it.
+  bool get _canCloseTab =>
+      _overlay == _WorkspaceOverlay.none &&
+      widget.controller.openTabIds.length > 1;
+
+  /// ⌘/Ctrl+W: closes the active tab. Never called for the last tab — the
+  /// chord is unbound then, and [PrismChatController.closeTab] also refuses.
+  void _closeActiveTab() {
+    if (!_canCloseTab) {
+      return;
+    }
+    widget.controller.closeTab(widget.controller.activeTabId);
+  }
+
+  void _afterNewChat() {
     if (_overlay != _WorkspaceOverlay.none) {
       _setOverlay(_WorkspaceOverlay.none);
     }
@@ -723,6 +792,8 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) {
     final shortcutActions = PrismShortcutActions(
       newChat: _newChat,
+      newTab: _newTab,
+      closeTab: _closeActiveTab,
       openSettings: () => _openSettings(),
       exportChat: _exportChat,
       openCommandCenter: _toggleCommandCenter,
@@ -737,10 +808,16 @@ class _ChatScreenState extends State<ChatScreen> {
       toggleSidebar: _toggleSidebar,
       focusComposer: _focusComposer,
       toggleCompactWindow: _toggleCompactWindow,
+      selectTab: _selectTabAt,
     );
+    // The native menu bar shares the settings shortcut on macOS; on Linux it
+    // is a clickable item only (a GTK menu is not a shortcut authority), so
+    // the in-app Ctrl+, stays live there and is suppressed nowhere else.
+    final menuBarActive = Platform.isMacOS;
     Widget workspace = PrismShortcuts(
       actions: shortcutActions,
-      excludeSettingsShortcut: widget.showAppMenu && Platform.isMacOS,
+      excludeSettingsShortcut: widget.showAppMenu && menuBarActive,
+      closeTabEnabled: _canCloseTab,
       child: Scaffold(
         backgroundColor: PrismColors.background,
         body: AnimatedBuilder(
@@ -750,26 +827,60 @@ class _ChatScreenState extends State<ChatScreen> {
               policy: OrderedTraversalPolicy(),
               child: Stack(
                 children: [
+                  // The workspace always gets the whole window (0.1.11.7
+                  // width contract). The chat sidebar is an overlay above it,
+                  // never a column beside it: a `Row` used to take 268 px off
+                  // the transcript, composer and settings, so every element
+                  // looked three quarters wide in a maximised window.
                   LayoutBuilder(
                     builder: (context, constraints) {
-                      final showSidebar =
+                      final canOverlay =
                           _sidebarShown && constraints.maxWidth >= 640;
-                      return Row(
+                      return Stack(
+                        fit: StackFit.expand,
                         children: [
-                          if (showSidebar)
-                            FocusTraversalOrder(
-                              order: const NumericFocusOrder(1),
-                              child: ChatSidebar(
-                                controller: widget.controller,
-                                onNewChat: () =>
-                                    unawaited(widget.controller.newChat()),
-                                onSelectChat: widget.controller.selectChat,
-                                onOpenCommandCenter: _toggleCommandCenter,
-                                onOpenSettings: () => _openSettings(),
-                                searchFocusNode: _searchFocus,
+                          _buildMain(context),
+                          if (canOverlay) ...[
+                            // Clicking the dimmed workspace closes the panel,
+                            // like the command centre's barrier.
+                            Positioned.fill(
+                              child: GestureDetector(
+                                key: const Key('sidebar_barrier'),
+                                behavior: HitTestBehavior.opaque,
+                                onTap: _dismissSidebar,
+                                child: ColoredBox(
+                                  color: Colors.black.withValues(
+                                    alpha:
+                                        PrismMetrics.sidebarOverlayBarrierAlpha,
+                                  ),
+                                ),
                               ),
                             ),
-                          Expanded(child: _buildMain(context)),
+                            Positioned(
+                              left: 0,
+                              top: 0,
+                              bottom: 0,
+                              child: FocusTraversalOrder(
+                                order: const NumericFocusOrder(1),
+                                child: ChatSidebar(
+                                  key: const Key('sidebar_overlay_panel'),
+                                  controller: widget.controller,
+                                  onNewChat: () {
+                                    widget.controller.newChat();
+                                    _dismissSidebar();
+                                  },
+                                  onSelectChat: (id) {
+                                    widget.controller.selectChat(id);
+                                    _dismissSidebar();
+                                  },
+                                  onOpenCommandCenter: _toggleCommandCenter,
+                                  onOpenSettings: () => _openSettings(),
+                                  onClose: _dismissSidebar,
+                                  searchFocusNode: _searchFocus,
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
                       );
                     },
@@ -842,6 +953,7 @@ class _ChatScreenState extends State<ChatScreen> {
           openAbout: _openAbout,
           openSettings: () => _openSettings(),
           newChat: _newChat,
+          newTab: _newTab,
           openCommandCenter: _openCommandCenter,
           openTraining: _openTraining,
           exportChat: _exportChat,
@@ -856,6 +968,8 @@ class _ChatScreenState extends State<ChatScreen> {
           focusComposer: _focusComposer,
           sidebarVisible: _sidebarVisible,
           closeWindow: _closeWindow,
+          closeTab: _closeActiveTab,
+          hasMultipleTabs: widget.controller.openTabIds.length > 1,
           openFeedback: _openFeedbackEmail,
         ),
         shortcutCapture: widget.controller.hotKey.menuCapture,
@@ -910,6 +1024,14 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ),
           ),
+        FocusTraversalOrder(
+          order: const NumericFocusOrder(2.5),
+          child: PrismTabStrip(
+            controller: controller,
+            onNewTab: _newTab,
+            onFocusComposer: _focusComposer,
+          ),
+        ),
         Expanded(
           child: FocusTraversalOrder(
             order: const NumericFocusOrder(3),
@@ -934,37 +1056,42 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
         FocusTraversalOrder(
           order: const NumericFocusOrder(4),
-          child: PrismComposer(
-            isSending: controller.isSending,
-            isCancelling: controller.isCancelling,
-            canCancel: controller.canCancel,
-            onCancel: controller.cancelGeneration,
-            modelName: controller.modelName,
-            modelLabel: controller.modelLabel,
-            models: controller.models,
-            modelCount: controller.modelCount,
-            currentProvider: controller.providerId,
-            catalogError: controller.catalogError,
-            isRefreshingCatalog: controller.isRefreshingCatalog,
-            onSelectModel: controller.selectModel,
-            onRefreshCatalog: controller.refreshModelCatalog,
-            onManageModels: _openModelManager,
-            reasoningLevel: controller.reasoningLevel,
-            onSelectReasoningLevel: controller.selectReasoningLevel,
-            modeLabel: controller.selectedModeLabel,
-            modeActions: controller.modeActions,
-            selectedActionId: controller.selectedActionId,
-            modeActionsFailure: controller.modeActionsFailure,
-            isLoadingModeActions: controller.isLoadingModeActions,
-            onSelectModeAction: controller.selectAction,
-            onClearModeAction: controller.clearSelectedAction,
-            onRetryModeActions: controller.retryModeActions,
-            controller: _composerController,
-            focusNode: _composerFocus,
-            maxLines: controller.composerMaximumLines,
-            compact: controller.compactWindow,
-            onSend: (text, attachments) =>
-                controller.sendMessage(text, attachments: attachments),
+          child: SizedBox(
+            width: double.infinity,
+            child: PrismComposer(
+              isSending: controller.isSending,
+              isCancelling: controller.isCancelling,
+              canCancel: controller.canCancel,
+              onCancel: controller.cancelGeneration,
+              modelName: controller.modelName,
+              modelLabel: controller.modelLabel,
+              models: controller.models,
+              modelCount: controller.modelCount,
+              currentProvider: controller.providerId,
+              catalogError: controller.catalogError,
+              isRefreshingCatalog: controller.isRefreshingCatalog,
+              onSelectModel: controller.selectModel,
+              onRefreshCatalog: controller.refreshModelCatalog,
+              onManageModels: _openModelManager,
+              reasoningLevel: controller.reasoningLevel,
+              onSelectReasoningLevel: controller.selectReasoningLevel,
+              modeLabel: controller.selectedModeLabel,
+              modeActions: controller.modeActions,
+              selectedActionId: controller.selectedActionId,
+              modeActionsFailure: controller.modeActionsFailure,
+              isLoadingModeActions: controller.isLoadingModeActions,
+              onSelectModeAction: controller.selectAction,
+              onClearModeAction: controller.clearSelectedAction,
+              onRetryModeActions: controller.retryModeActions,
+              controller: _composerController,
+              focusNode: _composerFocus,
+              maxLines: controller.composerMaximumLines,
+              compact: controller.compactWindow,
+              messageHistory: controller.composerHistory,
+              chatId: controller.activeSession.id,
+              onSend: (text, attachments) =>
+                  controller.sendMessage(text, attachments: attachments),
+            ),
           ),
         ),
       ],
