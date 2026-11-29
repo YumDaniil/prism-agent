@@ -9,6 +9,8 @@ import 'package:prism_agent/ui/theme.dart';
 import 'package:prism_agent/ui/widgets/composer.dart';
 import 'package:prism_agent/ui/widgets/message_bubble.dart';
 
+import 'support/platform_keys.dart';
+
 /// Same font/bootstrap as `golden_test.dart`: the PNGs are rendered offscreen
 /// with the macOS UI font, and the test is skipped on hosts that lack it.
 Future<void> _loadFont(String family, String path) async {
@@ -75,8 +77,20 @@ List<PrismAttachment> _twoAttachments() {
   ];
 }
 
+/// The golden PNGs are rendered with the macOS UI font and were captured on
+/// macOS; on another host the pixels differ and the comparison is meaningless.
+/// The suites still built their widgets before, because a `skip:` on each test
+/// is only read when that test starts and `setUpAll` ran regardless — the first
+/// pump then outlived the `testWidgets` timeout on Windows. `main` returns
+/// before the suite declares anything, so the runner reports «skipped».
+final bool goldenSupportedOnThisHost = hostIsMacOS;
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  if (!goldenSupportedOnThisHost) {
+    return;
+  }
 
   final supported =
       Platform.isMacOS && File('/System/Library/Fonts/SFNS.ttf').existsSync();

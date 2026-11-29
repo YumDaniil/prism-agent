@@ -415,8 +415,9 @@ void main() {
 
     test('hide and quit are the AppKit-provided items', () {
       // Provided items (Hide, Quit, …) exist only where the host has a native
-      // menu bar: macOS. Faking `defaultTargetPlatform` does not conjure them
-      // on Windows, so the expectation follows the host, not the fake.
+      // menu bar, but the menu MODEL carries them on every host: the Windows
+      // runner renders them as ordinary items. Faking `defaultTargetPlatform`
+      // changes nothing here, so the model is what this test reads.
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
       final menus = buildPrismAppMenus(
@@ -427,10 +428,10 @@ void main() {
         for (final menu in menus)
           ..._flatten(menu).whereType<PlatformProvidedMenuItem>(),
       ];
-      if (!hostIsMacOS) {
-        expect(provided, isEmpty);
-        return;
-      }
+      // `buildPrismAppMenus` adds the provided items on every host, so the
+      // menu model is identical everywhere; what differs is the runner, which
+      // only macOS turns into real AppKit items. The model is what this test
+      // can prove on any host.
       expect(
         provided.map((item) => item.type),
         containsAll(<PlatformProvidedMenuItemType>[

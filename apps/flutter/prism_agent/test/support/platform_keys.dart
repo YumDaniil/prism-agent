@@ -1,7 +1,10 @@
 import 'dart:io';
 
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'sidebar_panel.dart';
 
 /// The modifier that stands for «Command» on the host running the test.
 ///
@@ -36,4 +39,42 @@ Future<void> pressCommandKey(
   await tester.sendKeyEvent(key);
   await tester.sendKeyUpEvent(held);
   await tester.pumpAndSettle();
+}
+
+/// Opens Settings from the floating chat panel's bottom destination.
+///
+/// The panel covers the workspace with its barrier, so it is opened first;
+/// then the settings destination is tapped until the settings window appears.
+/// The destination sits under the panel's navigator at some viewport heights,
+/// so a single tap can land on the panel instead of the button — the first
+/// frame after a restart is the fragile one. Idempotent: when Settings is
+/// already open it does nothing.
+///
+/// This lives here, not in each suite, because every suite had grown its own
+/// retry loop and a Windows-only tap miss then failed a different set of tests.
+Future<void> openSettingsPanel(WidgetTester tester) async {
+  const settingsWindow = Key('settings_window');
+  if (find.byKey(settingsWindow).evaluate().isNotEmpty) {
+    return;
+  }
+  await openChatPanel(tester);
+  final button = find.byKey(const Key('sidebar_settings'));
+  if (button.evaluate().isEmpty) {
+    throw StateError('the chat panel has no settings destination');
+  }
+  for (
+    var attempt = 0;
+    attempt < 10 && find.byKey(settingsWindow).evaluate().isEmpty;
+    attempt++
+  ) {
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button, warnIfMissed: false);
+    await tester.pumpAndSettle();
+  }
+  expect(
+    find.byKey(settingsWindow),
+    findsOneWidget,
+    reason: 'the settings window did not open from the sidebar destination',
+  );
 }

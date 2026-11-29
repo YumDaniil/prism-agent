@@ -8,6 +8,7 @@ import 'package:prism_agent/ui/theme.dart';
 
 import 'support/fake_gateway.dart';
 import 'support/sidebar_panel.dart';
+import 'support/platform_keys.dart';
 
 /// The three verdicts of the reference (`Views.swift:3918–3948`), verbatim.
 const String _activeUnverified =
@@ -39,9 +40,7 @@ Future<ChatController> _pumpApp(
 Future<void> _openProviders(WidgetTester tester) async {
   // The chat panel floats over the workspace (0.1.11.7): open it,
   // then press the bottom destination.
-  await openChatPanel(tester);
-  await tester.tap(find.byKey(const Key('sidebar_settings')));
-  await tester.pumpAndSettle();
+  await openSettingsPanel(tester);
   await tester.tap(find.byKey(const Key('settings_nav_providers')));
   await tester.pumpAndSettle();
 }
@@ -431,6 +430,7 @@ void main() {
     await _pumpApp(tester, gateway);
     await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
+    await tester.pump();
     await tester.pump();
     await tester.tap(find.byKey(const Key('settings_nav_providers')));
     await tester.pump();

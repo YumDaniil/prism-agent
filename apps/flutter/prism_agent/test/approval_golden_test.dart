@@ -10,6 +10,7 @@ import 'package:prism_agent/ui/theme.dart';
 
 import 'support/fake_gateway.dart';
 import 'support/sidebar_panel.dart';
+import 'support/platform_keys.dart';
 
 /// Same offscreen bootstrap as `golden_test.dart`: the macOS UI font and the
 /// Material icon font are loaded explicitly, no window is opened and no core
@@ -145,8 +146,20 @@ ChatController _autoApproveController() {
   return controller;
 }
 
+/// The golden PNGs are rendered with the macOS UI font and were captured on
+/// macOS; on another host the pixels differ and the comparison is meaningless.
+/// The suites still built their widgets before, because a `skip:` on each test
+/// is only read when that test starts and `setUpAll` ran regardless — the first
+/// pump then outlived the `testWidgets` timeout on Windows. `main` returns
+/// before the suite declares anything, so the runner reports «skipped».
+final bool goldenSupportedOnThisHost = hostIsMacOS;
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  if (!goldenSupportedOnThisHost) {
+    return;
+  }
 
   final supported =
       Platform.isMacOS && File('/System/Library/Fonts/SFNS.ttf').existsSync();

@@ -10,7 +10,6 @@ import 'package:prism_agent/core/chat_layout.dart';
 import 'package:prism_agent/core/mode_store.dart';
 
 import 'support/fake_gateway.dart';
-import 'support/sidebar_panel.dart';
 import 'support/platform_keys.dart';
 
 /// Stabilization 0.1.10.52: every preference named in the settings brief is
@@ -56,32 +55,11 @@ Future<ChatController> _pump(
     ),
   );
   await tester.pumpAndSettle();
-  // The app launches with the floating chat panel shown (0.1.11.8); when the
-  // preference hid it, fall back to the ⌘, settings shortcut.
-  await openChatPanel(tester);
-  final sidebarSettings = find.byKey(const Key('sidebar_settings'));
-  // A compact window (this suite turns it on) hides the floating panel, so
-  // the button never exists; ⌘, opens Settings either way.
-  // A compact window (this suite turns it on) hides the floating panel, and
-  // its button stays in the tree under the barrier without being tappable:
-  // ⌘, is the door there.
-  if (sidebarSettings.hitTestable().evaluate().isEmpty) {
-    await pressCommandKey(tester, LogicalKeyboardKey.comma);
-  } else {
-    await tester.ensureVisible(sidebarSettings);
-    // Кнопка нижней строки сайдбара при высоком вьюпорте может попадать под
-    // оверлей навигатора на первом кадре после рестарта; тап повторяется,
-    // пока окно настроек не откроется.
-    for (
-      var attempt = 0;
-      attempt < 10 &&
-          find.byKey(const Key('settings_window')).evaluate().isEmpty;
-      attempt++
-    ) {
-      await tester.tap(sidebarSettings, warnIfMissed: false);
-      await tester.pumpAndSettle();
-    }
-  }
+  // The app launches with the floating chat panel shown (0.1.11.8). A compact
+  // window (this suite turns it on) hides the panel with its button, and the
+  // button that stays in the tree is under the barrier on the first frame
+  // after a restart; Ctrl/⌘ , is the door that always works.
+  await pressCommandKey(tester, LogicalKeyboardKey.comma);
   return controller;
 }
 

@@ -5,7 +5,7 @@ import 'package:prism_agent/ui/chat_screen.dart';
 import 'package:prism_agent/ui/theme.dart';
 
 import 'support/fake_gateway.dart';
-import 'support/sidebar_panel.dart';
+import 'support/platform_keys.dart';
 
 const List<Map<String, dynamic>> _skills = <Map<String, dynamic>>[
   <String, dynamic>{
@@ -63,9 +63,7 @@ Future<ChatController> _openSkills(
   await tester.pumpAndSettle();
   // The chat panel floats over the workspace (0.1.11.7): open it,
   // then press the bottom destination.
-  await openChatPanel(tester);
-  await tester.tap(find.byKey(const Key('sidebar_settings')));
-  await tester.pumpAndSettle();
+  await openSettingsPanel(tester);
   await tester.tap(find.byKey(const Key('settings_nav_skills')));
   await tester.pumpAndSettle();
   return controller;

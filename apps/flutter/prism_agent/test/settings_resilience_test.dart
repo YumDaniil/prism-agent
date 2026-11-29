@@ -9,6 +9,7 @@ import 'package:prism_agent/ui/widgets/settings_window.dart';
 
 import 'support/fake_gateway.dart';
 import 'support/sidebar_panel.dart';
+import 'support/platform_keys.dart';
 
 /// Stabilization 0.1.10.52: every settings section is exercised against the
 /// three failure shapes the core can produce — an honest empty answer, a
@@ -229,9 +230,7 @@ void main() {
     await _pumpApp(tester, gateway);
     // The chat panel floats over the workspace (0.1.11.7): open it,
     // then press the bottom destination.
-    await openChatPanel(tester);
-    await tester.tap(find.byKey(const Key('sidebar_settings')));
-    await tester.pumpAndSettle();
+    await openSettingsPanel(tester);
 
     for (final section in PrismSettingsSection.values) {
       await _openSection(tester, section.id);
@@ -263,9 +262,7 @@ void main() {
     await _pumpApp(tester, gateway);
     // The chat panel floats over the workspace (0.1.11.7): open it,
     // then press the bottom destination.
-    await openChatPanel(tester);
-    await tester.tap(find.byKey(const Key('sidebar_settings')));
-    await tester.pumpAndSettle();
+    await openSettingsPanel(tester);
 
     for (final section in PrismSettingsSection.values) {
       await _openSection(tester, section.id);
@@ -300,6 +297,7 @@ void main() {
     await _pumpApp(tester, gateway);
     await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
+    await tester.pump();
     await tester.pump();
 
     for (final section in PrismSettingsSection.values) {
@@ -336,9 +334,7 @@ void main() {
     await _pumpApp(tester, gateway);
     // The chat panel floats over the workspace (0.1.11.7): open it,
     // then press the bottom destination.
-    await openChatPanel(tester);
-    await tester.tap(find.byKey(const Key('sidebar_settings')));
-    await tester.pumpAndSettle();
+    await openSettingsPanel(tester);
 
     expect(find.byKey(const Key('settings_load_error')), findsOneWidget);
     gateway.settingsError = null;

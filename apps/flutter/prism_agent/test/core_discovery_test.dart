@@ -101,8 +101,13 @@ void main() {
         executablePath: binary.path,
         currentDirectory: bundle.path,
       );
+      // On Windows the interpreter is `.venv\Scripts\python.exe`; the
+      // production code picks the layout by host, so the test does too.
+      final python = Platform.isWindows
+          ? '$core\\.venv\\Scripts\\python.exe'
+          : '$core/.venv/bin/python';
       expect(config.projectRoot, core);
-      expect(config.pythonExecutable, '$core/.venv/bin/python');
+      expect(config.pythonExecutable, python);
     });
 
     test('several candidates: the first in priority order wins', () {

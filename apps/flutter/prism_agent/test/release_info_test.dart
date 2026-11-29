@@ -479,12 +479,17 @@ void main() {
     });
 
     test('a closed port is a network error', () async {
+      // Loopback closes a refused connect at once, so `network` and `timeout`
+      // are the same failure well under the two-second deadline — it is a race,
+      // and on Windows the timeout arm was winning. A 30-second deadline makes
+      // the distinction real: a refused connection must be reported as
+      // `network` long before any deadline could fire.
       final probe = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       final port = probe.port;
       await probe.close(force: true);
       final client = PrismGitHubReleaseClient(
         endpoint: Uri.parse('http://127.0.0.1:$port/latest'),
-        timeout: const Duration(seconds: 2),
+        timeout: const Duration(seconds: 30),
       );
       await expectLater(
         client.fetchLatest(),

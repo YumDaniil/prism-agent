@@ -14,7 +14,6 @@ import 'package:prism_agent/ui/widgets/chat_sidebar.dart';
 import 'package:prism_agent/ui/widgets/composer.dart';
 
 import 'support/fake_gateway.dart';
-import 'support/sidebar_panel.dart';
 import 'support/platform_keys.dart';
 
 Future<Directory> _tempDir() async {
@@ -64,9 +63,7 @@ ThemeData _themeAt(WidgetTester tester) {
 Future<void> _openAppearance(WidgetTester tester) async {
   // The chat panel floats over the workspace (0.1.11.7): open it,
   // then press the bottom destination.
-  await openChatPanel(tester);
-  await tester.tap(find.byKey(const Key('sidebar_settings')));
-  await tester.pumpAndSettle();
+  await openSettingsPanel(tester);
   await tester.tap(find.byKey(const Key('settings_nav_appearance')));
   await tester.pumpAndSettle();
 }

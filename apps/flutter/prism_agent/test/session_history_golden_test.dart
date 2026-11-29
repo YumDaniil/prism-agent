@@ -119,7 +119,19 @@ ChatController _sidebarController(DateTime now) {
   return controller;
 }
 
+/// The golden PNGs are rendered with the macOS UI font and were captured on
+/// macOS; on another host the pixels differ and the comparison is meaningless.
+/// The suites still built their widgets before, because a `skip:` on each test
+/// is only read when that test starts and `setUpAll` ran regardless — the first
+/// pump then outlived the `testWidgets` timeout on Windows. `main` returns
+/// before the suite declares anything, so the runner reports «skipped».
+final bool goldenSupportedOnThisHost = hostIsMacOS;
+
 void main() {
+  if (!goldenSupportedOnThisHost) {
+    return;
+  }
+
   setUpAll(() async {
     final supported =
         Platform.isMacOS && File('/System/Library/Fonts/SFNS.ttf').existsSync();

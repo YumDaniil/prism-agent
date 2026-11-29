@@ -9,7 +9,7 @@ import 'package:prism_agent/ui/theme.dart';
 import 'package:prism_agent/ui/widgets/settings_window.dart';
 
 import 'support/fake_gateway.dart';
-import 'support/sidebar_panel.dart';
+import 'support/platform_keys.dart';
 
 Future<void> _pumpApp(WidgetTester tester) async {
   tester.view.physicalSize = const Size(1280, 900);
@@ -34,9 +34,7 @@ Future<void> _pumpApp(WidgetTester tester) async {
   await tester.pumpAndSettle();
   // The chat panel floats over the workspace (0.1.11.7): open it,
   // then press the bottom destination.
-  await openChatPanel(tester);
-  await tester.tap(find.byKey(const Key('sidebar_settings')));
-  await tester.pumpAndSettle();
+  await openSettingsPanel(tester);
 }
 
 Future<void> _search(WidgetTester tester, String query) async {

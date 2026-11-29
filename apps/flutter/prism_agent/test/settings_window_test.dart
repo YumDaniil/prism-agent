@@ -20,7 +20,6 @@ import 'package:prism_agent/ui/widgets/process_section.dart';
 import 'package:prism_agent/ui/widgets/settings_window.dart';
 
 import 'support/fake_gateway.dart';
-import 'support/sidebar_panel.dart';
 import 'support/platform_keys.dart';
 
 Future<ChatController> _pumpApp(
@@ -65,9 +64,7 @@ Future<ChatController> _pumpApp(
 Future<void> _openSettings(WidgetTester tester) async {
   // The chat panel floats over the workspace (0.1.11.7): open it,
   // then press the bottom destination.
-  await openChatPanel(tester);
-  await tester.tap(find.byKey(const Key('sidebar_settings')));
-  await tester.pumpAndSettle();
+  await openSettingsPanel(tester);
 }
 
 Future<void> _openSection(WidgetTester tester, String id) async {
@@ -1192,8 +1189,10 @@ void main() {
       findsOneWidget,
     );
     expect(
+      // The repair stores what production registers on this host: the
+      // platform default, which is ⌥⌘P only on macOS.
       store.readGlobalHotKeySync().spec,
-      hostIsMacOS ? 'alt+cmd+p' : 'ctrl+alt+p',
+      PrismHotKeySpec.defaultSpec.storageValue,
     );
   });
 
