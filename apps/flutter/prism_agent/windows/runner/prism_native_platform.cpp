@@ -187,21 +187,21 @@ bool OpenFeedbackEmail(const std::wstring& url, std::string* error) {
 PrismNativePlatform::PrismNativePlatform(flutter::BinaryMessenger* messenger,
                                          HWND window)
     : window_(window) {
-  files_channel_.reset(new flutter::MethodChannel<EncodableValue>(
+  files_channel_.reset(new flutter::MethodChannel<flutter::EncodableValue>(
       messenger, kFilesChannelName,
       &flutter::StandardMethodCodec::GetInstance()));
   files_channel_->SetMethodCallHandler(
-      [this](const flutter::MethodCall<EncodableValue>& call,
-             std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
         HandleFilesCall(call, std::move(result));
       });
 
-  system_channel_.reset(new flutter::MethodChannel<EncodableValue>(
+  system_channel_.reset(new flutter::MethodChannel<flutter::EncodableValue>(
       messenger, kSystemChannelName,
       &flutter::StandardMethodCodec::GetInstance()));
   system_channel_->SetMethodCallHandler(
-      [this](const flutter::MethodCall<EncodableValue>& call,
-             std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
         HandleSystemCall(call, std::move(result));
       });
 
@@ -244,8 +244,8 @@ bool PrismNativePlatform::HandleWindowMessage(HWND /*hwnd*/, UINT message,
 }
 
 void PrismNativePlatform::HandleFilesCall(
-    const flutter::MethodCall<EncodableValue>& call,
-    std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
+    const flutter::MethodCall<flutter::EncodableValue>& call,
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
   const std::string& method = call.method_name();
   if (method != "pickFiles" && method != "pickDirectory") {
     result->NotImplemented();
@@ -265,12 +265,12 @@ void PrismNativePlatform::HandleFilesCall(
 }
 
 void PrismNativePlatform::HandleSystemCall(
-    const flutter::MethodCall<EncodableValue>& call,
-    std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
+    const flutter::MethodCall<flutter::EncodableValue>& call,
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
   const std::string& method = call.method_name();
   if (method == "openFeedbackEmail") {
     std::string url;
-    const EncodableValue* arguments = call.arguments();
+    const flutter::EncodableValue* arguments = call.arguments();
     if (arguments != nullptr &&
         std::holds_alternative<std::string>(*arguments)) {
       url = std::get<std::string>(*arguments);
@@ -299,7 +299,7 @@ void PrismNativePlatform::HandleSystemCall(
 
 void PrismNativePlatform::PresentPicker(
     bool folder,
-    std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
   // main.cpp already put this thread in an STA; asking again only increments
   // the count, and the CoUninitialize below keeps it balanced.
   const HRESULT init =
@@ -317,7 +317,7 @@ void PrismNativePlatform::PresentPicker(
   // what the Dart side turns into `AttachmentPickResult.cancelled` /
   // `DirectoryPickResult.cancelled`, exactly like the other two runners.
   std::string folder_path;
-  EncodableList rows;
+  flutter::EncodableList rows;
   std::string error;
   bool cancelled = false;
   if (FAILED(hr)) {
@@ -396,12 +396,12 @@ void PrismNativePlatform::PresentPicker(
             }
             PickedFile file;
             if (ReadPickedFile(raw, &file)) {
-              EncodableMap row;
-              row[EncodableValue("path")] = EncodableValue(file.path);
-              row[EncodableValue("name")] = EncodableValue(file.name);
-              row[EncodableValue("size")] = EncodableValue(file.size);
-              row[EncodableValue("mime_type")] = EncodableValue(file.mime_type);
-              rows.push_back(EncodableValue(row));
+              flutter::EncodableMap row;
+              row[flutter::EncodableValue("path")] = flutter::EncodableValue(file.path);
+              row[flutter::EncodableValue("name")] = flutter::EncodableValue(file.name);
+              row[flutter::EncodableValue("size")] = flutter::EncodableValue(file.size);
+              row[flutter::EncodableValue("mime_type")] = flutter::EncodableValue(file.mime_type);
+              rows.push_back(flutter::EncodableValue(row));
             }
             ::CoTaskMemFree(raw);
           }
@@ -424,12 +424,12 @@ void PrismNativePlatform::PresentPicker(
   } else if (cancelled) {
     // An empty answer for both kinds: Dart reads an empty list and an empty
     // string as "the person closed the dialog".
-    result->Success(folder ? EncodableValue(EncodableList())
-                           : EncodableValue(std::string()));
+    result->Success(folder ? flutter::EncodableValue(flutter::EncodableList())
+                           : flutter::EncodableValue(std::string()));
   } else if (folder) {
-    result->Success(EncodableValue(folder_path));
+    result->Success(flutter::EncodableValue(folder_path));
   } else {
-    result->Success(EncodableValue(rows));
+    result->Success(flutter::EncodableValue(rows));
   }
 }
 
