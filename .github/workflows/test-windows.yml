@@ -1,0 +1,56 @@
+name: test-windows
+
+# Прогоняет тесты клиента на Windows. Ничего не собирает и не публикует.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Взять код
+        uses: actions/checkout@v4
+
+      - name: Установить Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Зависимости
+        working-directory: apps/flutter/prism_agent
+        run: flutter pub get
+
+      - name: Тесты
+        working-directory: apps/flutter/prism_agent
+        continue-on-error: true
+        run: |
+          flutter test --reporter expanded 2>&1 | Tee-Object -FilePath test-output.txt
+          exit 0
+
+      - name: Сводка
+        if: always()
+        shell: pwsh
+        working-directory: apps/flutter/prism_agent
+        run: |
+          if (Test-Path test-output.txt) {
+            $lines = Get-Content test-output.txt
+            $passed = ($lines | Select-String -Pattern '^\d+:\d+ \+\d+' | Select-Object -Last 1).Line
+            Write-Output "Итоговая строка: $passed"
+            $failed = $lines | Select-String -Pattern '\[E\]' | ForEach-Object { $_.Line }
+            Write-Output "---- Упавшие тесты (первые 40) ----"
+            $failed | Select-Object -First 40
+          } else {
+            Write-Output "Нет файла вывода"
+          }
+
+      - name: Приложить вывод
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-test-output
+          path: apps/flutter/prism_agent/test-output.txt
+          retention-days: 7
