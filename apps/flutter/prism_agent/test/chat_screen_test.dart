@@ -12,6 +12,7 @@ import 'package:prism_agent/ui/widgets/composer.dart';
 
 import 'support/fake_gateway.dart';
 import 'support/sidebar_panel.dart';
+import 'support/platform_keys.dart';
 
 /// Returns the Text inside a PrismText addressed by its public key.
 Text _textOf(WidgetTester tester, Finder finder) {
@@ -65,7 +66,6 @@ Future<void> _pumpApp(WidgetTester tester, ChatController controller) async {
       home: ChatScreen(controller: controller),
     ),
   );
-
 }
 
 Future<void> _pressComposerShortcut(
@@ -76,7 +76,7 @@ Future<void> _pressComposerShortcut(
   bool shift = false,
 }) async {
   if (meta) {
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(commandModifier);
   }
   if (control) {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -92,7 +92,7 @@ Future<void> _pressComposerShortcut(
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
   }
   if (meta) {
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyUpEvent(commandModifier);
   }
   await tester.pump();
 }

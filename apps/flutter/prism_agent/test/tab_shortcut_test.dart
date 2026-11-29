@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +8,7 @@ import 'package:prism_agent/ui/theme.dart';
 
 import 'support/fake_gateway.dart';
 import 'support/sidebar_panel.dart';
+import 'support/platform_keys.dart';
 
 /// 0.1.11.8: ⌘/Ctrl+1 … ⌘/Ctrl+9 switch to the tab with that number (1 is the
 /// leftmost). A number past the last tab does nothing at all.
@@ -34,17 +33,11 @@ Future<ChatController> _pumpApp(WidgetTester tester) async {
   return controller;
 }
 
-/// The production modifier: ⌘ Command on macOS (the host of this suite is a
-/// Mac in release runs) and Ctrl elsewhere. The key map's own chord decides,
-/// so this test proves the binding rather than hard-coding a modifier.
+/// The chord the workspace listens for: ⌘1…9 on macOS, Ctrl1…9 elsewhere —
+/// which is exactly [commandModifier], so the same page is pressable on every
+/// host instead of only on a Mac.
 Future<void> _pressNumber(WidgetTester tester, int number) async {
-  final activator = PrismShortcutKeys.selectTabFor(
-    number,
-    isMac: Platform.isMacOS,
-  )!;
-  final modifier = activator.meta
-      ? LogicalKeyboardKey.metaLeft
-      : LogicalKeyboardKey.controlLeft;
+  final modifier = commandModifier;
   final key = LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + number - 1);
   await tester.sendKeyDownEvent(modifier);
   await tester.sendKeyEvent(key);

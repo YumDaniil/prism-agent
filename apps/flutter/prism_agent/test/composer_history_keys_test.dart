@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/platform_keys.dart';
+
 import 'package:prism_agent/core/composer_message_history.dart';
 import 'package:prism_agent/ui/theme.dart';
 import 'package:prism_agent/ui/widgets/composer.dart';
@@ -49,14 +52,14 @@ Future<void> _press(
   // later press.
   if (meta || shift) {
     await tester.sendKeyDownEvent(
-      meta ? LogicalKeyboardKey.metaLeft : LogicalKeyboardKey.shiftLeft,
+      meta ? commandModifier : LogicalKeyboardKey.shiftLeft,
     );
     await tester.pump();
   }
   await tester.sendKeyEvent(key);
   if (meta || shift) {
     await tester.sendKeyUpEvent(
-      meta ? LogicalKeyboardKey.metaLeft : LogicalKeyboardKey.shiftLeft,
+      meta ? commandModifier : LogicalKeyboardKey.shiftLeft,
     );
     await tester.pump();
   }
@@ -68,11 +71,7 @@ TextEditingController _field(WidgetTester tester) => tester
     .controller!;
 
 /// Types [text] into the focused field and puts the caret at [offset].
-Future<void> _draft(
-  WidgetTester tester,
-  String text, {
-  int? caret,
-}) async {
+Future<void> _draft(WidgetTester tester, String text, {int? caret}) async {
   await tester.tap(find.byKey(const Key('composer_input')));
   await tester.enterText(find.byKey(const Key('composer_input')), text);
   final controller = _field(tester);

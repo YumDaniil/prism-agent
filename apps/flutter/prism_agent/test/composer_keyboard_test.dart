@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/platform_keys.dart';
+
 import 'package:prism_agent/ui/theme.dart';
 import 'package:prism_agent/ui/widgets/composer.dart';
 
@@ -48,7 +51,7 @@ Future<void> _press(
   bool control = false,
 }) async {
   if (meta) {
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(commandModifier);
   }
   if (control) {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -64,7 +67,7 @@ Future<void> _press(
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
   }
   if (meta) {
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyUpEvent(commandModifier);
   }
   await tester.pump();
 }

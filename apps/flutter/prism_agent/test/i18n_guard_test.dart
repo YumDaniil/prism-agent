@@ -132,11 +132,14 @@ bool _isServiceStatement(List<String> lines, int lineNumber) {
 
 void main() {
   final lib = Directory('lib');
+  // Paths arrive with the host separator (`lib\i18n\…` on Windows), so the
+  // exclusion is built from the separator rather than hard-coded to `/`.
+  final i18n = '${Platform.pathSeparator}i18n${Platform.pathSeparator}';
   final dartFiles = lib
       .listSync(recursive: true)
       .whereType<File>()
       .where((file) => file.path.endsWith('.dart'))
-      .where((file) => !file.path.contains('/i18n/'))
+      .where((file) => !file.path.contains(i18n))
       .toList();
 
   test('the catalog has both languages for every key', () {

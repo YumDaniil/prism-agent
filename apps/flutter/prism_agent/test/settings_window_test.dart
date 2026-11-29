@@ -21,6 +21,7 @@ import 'package:prism_agent/ui/widgets/settings_window.dart';
 
 import 'support/fake_gateway.dart';
 import 'support/sidebar_panel.dart';
+import 'support/platform_keys.dart';
 
 Future<ChatController> _pumpApp(
   WidgetTester tester, {
@@ -960,7 +961,10 @@ void main() {
     expect(find.byKey(const Key('settings_hotkey_toggle')), findsOneWidget);
     expect(find.byKey(const Key('settings_hotkey_recorder')), findsOneWidget);
     expect(find.byKey(const Key('settings_hotkey_reset')), findsOneWidget);
-    expect(find.textContaining('Назначено: ⌥⌘P'), findsOneWidget);
+    expect(
+      find.textContaining('Назначено: ${hostIsMacOS ? '⌥⌘P' : '⌃⌥P'}'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const Key('settings_hotkey_toggle')));
     await tester.pumpAndSettle();
@@ -979,17 +983,23 @@ void main() {
     expect(find.text('Записываем…'), findsOneWidget);
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(commandModifier);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyK);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyK);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyUpEvent(commandModifier);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
     await tester.pumpAndSettle();
 
-    expect(controller.hotKey.spec.displayText, '⌥⌘K');
-    expect(bridge.active!.displayText, '⌥⌘K');
-    expect(store.readGlobalHotKeySync().spec, 'alt+cmd+k');
-    expect(find.textContaining('Назначено: ⌥⌘K'), findsOneWidget);
+    expect(controller.hotKey.spec.displayText, hostIsMacOS ? '⌥⌘K' : '⌃⌥K');
+    expect(bridge.active!.displayText, hostIsMacOS ? '⌥⌘K' : '⌃⌥K');
+    expect(
+      store.readGlobalHotKeySync().spec,
+      hostIsMacOS ? 'alt+cmd+k' : 'ctrl+alt+k',
+    );
+    expect(
+      find.textContaining('Назначено: ${hostIsMacOS ? '⌥⌘K' : '⌃⌥K'}'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('an occupied global chord keeps the old one and says so', (
@@ -1019,10 +1029,10 @@ void main() {
     await tester.tap(find.byKey(const Key('settings_hotkey_recorder')));
     await tester.pump();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(commandModifier);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyK);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyK);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyUpEvent(commandModifier);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
     await tester.pumpAndSettle();
 
@@ -1034,7 +1044,7 @@ void main() {
     expect(controller.hotKey.spec, PrismHotKeySpec.defaultSpec);
     expect(bridge.active, PrismHotKeySpec.defaultSpec);
     expect(store.readGlobalHotKeySync().spec, isNull);
-    expect(find.text('⌥⌘P'), findsWidgets);
+    expect(find.text(hostIsMacOS ? '⌥⌘P' : '⌃⌥P'), findsWidgets);
   });
 
   testWidgets('recording ⌘N suspends the menu and captures the chord', (
@@ -1181,7 +1191,10 @@ void main() {
       find.textContaining('Сохранённое сочетание было повреждено'),
       findsOneWidget,
     );
-    expect(store.readGlobalHotKeySync().spec, 'alt+cmd+p');
+    expect(
+      store.readGlobalHotKeySync().spec,
+      hostIsMacOS ? 'alt+cmd+p' : 'ctrl+alt+p',
+    );
   });
 
   testWidgets('about shows the compiled version and real core data', (
@@ -3467,9 +3480,7 @@ Future<void> _pressPrimaryModifierPlus(
   WidgetTester tester,
   LogicalKeyboardKey key,
 ) async {
-  final modifier = Platform.isMacOS
-      ? LogicalKeyboardKey.metaLeft
-      : LogicalKeyboardKey.controlLeft;
+  final modifier = commandModifier;
   await tester.sendKeyDownEvent(modifier);
   await tester.sendKeyDownEvent(key);
   await tester.sendKeyUpEvent(key);

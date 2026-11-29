@@ -13,6 +13,7 @@ import 'package:prism_agent/ui/widgets/settings_window.dart';
 
 import 'support/fake_gateway.dart';
 import 'support/sidebar_panel.dart';
+import 'support/platform_keys.dart';
 
 /// Golden tests render offscreen through `flutter test`: no window is opened and
 /// no real core process is started. The system UI font is loaded explicitly so
@@ -1078,10 +1079,7 @@ void main() {
     ]);
     await _pumpGolden(tester, controller);
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.period);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await tester.pumpAndSettle();
+    await pressCommandKey(tester, LogicalKeyboardKey.period);
 
     await tester.tap(find.byKey(const Key('command_center_nav_actions')));
     await tester.pumpAndSettle();
@@ -1141,10 +1139,7 @@ void main() {
     await controller.connect();
     await _pumpGolden(tester, controller);
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.period);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await tester.pumpAndSettle();
+    await pressCommandKey(tester, LogicalKeyboardKey.period);
     await tester.tap(find.byKey(const Key('command_center_nav_memory')));
     await tester.pumpAndSettle();
 
@@ -1179,10 +1174,7 @@ void main() {
     await controller.connect();
     await _pumpGolden(tester, controller);
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.period);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await tester.pumpAndSettle();
+    await pressCommandKey(tester, LogicalKeyboardKey.period);
     await tester.tap(find.byKey(const Key('command_center_nav_memory')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('memory_clear_button')));

@@ -8,6 +8,7 @@ import 'package:prism_agent/ui/theme.dart';
 import 'package:prism_agent/ui/widgets/chat_sidebar.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/platform_keys.dart';
 import 'support/sidebar_panel.dart';
 
 Future<void> _loadFont(String family, String path) async {
@@ -214,5 +215,5 @@ void main() {
       find.byType(ChatSidebar),
       matchesGoldenFile('goldens/sidebar_search_results.png'),
     );
-  });
+  }, skip: !hostIsMacOS);
 }

@@ -12,6 +12,7 @@ import 'package:prism_agent/ui/widgets/settings_window.dart';
 
 import 'support/fake_gateway.dart';
 import 'support/sidebar_panel.dart';
+import 'support/platform_keys.dart';
 
 /// 0.1.11.9: ⌘/Ctrl+W closes the ACTIVE tab while several are open. With one
 /// tab the workspace does not consume the chord at all, so macOS still closes
@@ -39,10 +40,7 @@ Future<ChatController> _pumpApp(WidgetTester tester) async {
 
 /// The production modifier for ⌘W: Command on macOS, Ctrl elsewhere.
 Future<void> _pressCloseTab(WidgetTester tester) async {
-  final activator = PrismShortcutKeys.closeTab;
-  final modifier = activator.meta
-      ? LogicalKeyboardKey.metaLeft
-      : LogicalKeyboardKey.controlLeft;
+  final modifier = commandModifier;
   await tester.sendKeyDownEvent(modifier);
   await tester.sendKeyEvent(LogicalKeyboardKey.keyW);
   await tester.sendKeyUpEvent(modifier);
@@ -221,11 +219,17 @@ void main() {
         ),
       );
       final shortcuts = _workspaceShortcuts(tester);
-      expect(shortcuts.shortcuts.containsKey(PrismShortcutKeys.closeTab), false);
+      expect(
+        shortcuts.shortcuts.containsKey(PrismShortcutKeys.closeTab),
+        false,
+      );
       // ⌘T is untouched, and the shared map still carries ⌘W for hosts that
       // can close a tab.
       expect(shortcuts.shortcuts.values, contains(isA<PrismNewTabIntent>()));
-      expect(shortcuts.shortcuts.containsKey(PrismShortcutKeys.closeTab), false);
+      expect(
+        shortcuts.shortcuts.containsKey(PrismShortcutKeys.closeTab),
+        false,
+      );
 
       // The exact matrix entry the workspace one-tab guard relies on: the
       // chord is gone from the workspace map. (DefaultTextEditingShortcuts

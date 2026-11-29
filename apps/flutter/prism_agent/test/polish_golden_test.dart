@@ -11,6 +11,7 @@ import 'package:prism_agent/ui/theme.dart';
 import 'package:prism_agent/ui/widgets/chat_sidebar.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/platform_keys.dart';
 
 Future<void> _loadFont(String family, String path) async {
   final bytes = await File(path).readAsBytes();
@@ -149,10 +150,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.period);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await tester.pumpAndSettle();
+    await pressCommandKey(tester, LogicalKeyboardKey.period);
     await tester.tap(find.byKey(const Key('command_center_nav_actions')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('command_center_export_json')));

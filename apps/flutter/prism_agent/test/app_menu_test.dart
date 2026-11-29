@@ -17,6 +17,7 @@ import 'package:prism_agent/ui/widgets/settings_window.dart';
 import 'package:prism_agent/ui/widgets/training_window.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/platform_keys.dart';
 
 PrismAppMenuActions _recordingActions(
   Map<String, int> calls, {
@@ -413,6 +414,9 @@ void main() {
     });
 
     test('hide and quit are the AppKit-provided items', () {
+      // Provided items (Hide, Quit, …) exist only where the host has a native
+      // menu bar: macOS. Faking `defaultTargetPlatform` does not conjure them
+      // on Windows, so the expectation follows the host, not the fake.
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
       final menus = buildPrismAppMenus(
@@ -423,7 +427,7 @@ void main() {
         for (final menu in menus)
           ..._flatten(menu).whereType<PlatformProvidedMenuItem>(),
       ];
-      if (!Platform.isMacOS) {
+      if (!hostIsMacOS) {
         expect(provided, isEmpty);
         return;
       }
@@ -489,10 +493,8 @@ void main() {
       // Build the chords the same way the app does, then press the physical
       // keys that chord means on this host: ⌘ Command is Meta only on macOS,
       // and Ctrl elsewhere (the source of truth is `PrismShortcutKeys`).
-      final isMac = Platform.isMacOS;
-      final commandKey = isMac
-          ? LogicalKeyboardKey.metaLeft
-          : LogicalKeyboardKey.controlLeft;
+      final isMac = hostIsMacOS;
+      final commandKey = commandModifier;
 
       Future<void> pressChord(
         LogicalKeyboardKey key, {
@@ -510,7 +512,7 @@ void main() {
         // A bare Control press on top of ⌘ (=Ctrl off macOS) is the same key;
         // press it once, exactly like a keyboard can.
         final modifiers = <LogicalKeyboardKey>[
-          if (activator.meta) LogicalKeyboardKey.metaLeft,
+          if (activator.meta) commandModifier,
           if (activator.control) commandKey,
           if (activator.alt) LogicalKeyboardKey.altLeft,
           if (activator.shift) LogicalKeyboardKey.shiftLeft,
@@ -708,10 +710,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(PrismCommandCenter), findsOneWidget);
 
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.period);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-      await tester.pumpAndSettle();
+      await pressCommandKey(tester, LogicalKeyboardKey.period);
 
       expect(find.byType(PrismCommandCenter), findsNothing);
     });

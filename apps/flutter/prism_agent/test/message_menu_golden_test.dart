@@ -9,6 +9,7 @@ import 'package:prism_agent/ui/chat_screen.dart';
 import 'package:prism_agent/ui/theme.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/platform_keys.dart';
 
 /// Offscreen render of the message context menu. No window is opened; the PNG
 /// is produced by `flutter test --update-goldens`.
@@ -43,7 +44,9 @@ ThemeData _goldenTheme() {
 }
 
 void main() {
-  final supported = Platform.isMacOS;
+  // The PNG was captured on macOS; off it the pixels differ and the check is
+  // meaningless. A `skip` says so in the report, a bare `return` hides it.
+  final supported = hostIsMacOS;
 
   setUpAll(() async {
     if (!supported) {
@@ -56,9 +59,6 @@ void main() {
   });
 
   testWidgets('golden: message context menu', (tester) async {
-    if (!supported) {
-      return;
-    }
     tester.view.physicalSize = const Size(1280, 820);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -116,5 +116,5 @@ void main() {
     // Dismiss the route so no timer or overlay outlives the test.
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-  });
+  }, skip: !supported);
 }

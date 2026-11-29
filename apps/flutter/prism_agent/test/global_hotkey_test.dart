@@ -7,6 +7,8 @@ import 'package:prism_agent/core/global_hotkey.dart';
 import 'package:prism_agent/core/global_hotkey_controller.dart';
 import 'package:prism_agent/core/mode_store.dart';
 
+import 'support/platform_keys.dart';
+
 /// In-memory runner. Mirrors the native contract, including the important
 /// part: a refused chord leaves the previous registration untouched.
 class _FakeBridge implements PrismHotKeyBridge {
@@ -75,13 +77,19 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('parsing and validation', () {
-    test('the default chord is ⌥⌘P in both directions', () {
+    test('the default chord is ⌥⌘P on macOS and ⌃⌥P elsewhere', () {
       final parsed = PrismHotKeySpec.parse('alt+cmd+p');
 
       expect(parsed.isOk, isTrue);
-      expect(parsed.spec, PrismHotKeySpec.defaultSpec);
+      // Every host parses the macOS spelling; only macOS makes it the default.
+      final defaultIsMac = hostIsMacOS;
+      expect(parsed.spec, PrismHotKeySpec.defaultFor(defaultIsMac));
       expect(parsed.spec!.displayText, '⌥⌘P');
       expect(parsed.spec!.storageValue, 'alt+cmd+p');
+      expect(
+        PrismHotKeySpec.defaultSpec,
+        PrismHotKeySpec.defaultFor(hostIsMacOS),
+      );
     });
 
     test('modifier order and aliases do not matter', () {
@@ -93,7 +101,7 @@ void main() {
       ]) {
         expect(
           PrismHotKeySpec.parse(raw).spec,
-          PrismHotKeySpec.defaultSpec,
+          PrismHotKeySpec.defaultFor(hostIsMacOS),
           reason: raw,
         );
       }
@@ -404,7 +412,11 @@ void main() {
 
       expect(bridge.active, PrismHotKeySpec.defaultSpec);
       expect(controller.status, PrismHotKeyStatus.active);
-      expect(store.readGlobalHotKeySync().spec, 'alt+cmd+p');
+      // The healed value is the platform default, not the macOS one.
+      expect(
+        store.readGlobalHotKeySync().spec,
+        PrismHotKeySpec.defaultSpec.storageValue,
+      );
       expect(controller.specRecovered, isTrue);
     });
 

@@ -11,6 +11,7 @@ import 'package:prism_agent/core/mode_store.dart';
 
 import 'support/fake_gateway.dart';
 import 'support/sidebar_panel.dart';
+import 'support/platform_keys.dart';
 
 /// Stabilization 0.1.10.52: every preference named in the settings brief is
 /// written once and read back by a *second* controller and a *second* core
@@ -65,10 +66,7 @@ Future<ChatController> _pump(
   // its button stays in the tree under the barrier without being tappable:
   // ⌘, is the door there.
   if (sidebarSettings.hitTestable().evaluate().isEmpty) {
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.comma);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await tester.pumpAndSettle();
+    await pressCommandKey(tester, LogicalKeyboardKey.comma);
   } else {
     await tester.ensureVisible(sidebarSettings);
     // Кнопка нижней строки сайдбара при высоком вьюпорте может попадать под
@@ -91,10 +89,7 @@ Future<void> _open(WidgetTester tester, String id) async {
   // A restart returns to the workspace; when the settings window is not up
   // (it closed, or the app restarted), ⌘, reopens it before the section.
   if (find.byKey(const Key('settings_window')).evaluate().isEmpty) {
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.comma);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await tester.pumpAndSettle();
+    await pressCommandKey(tester, LogicalKeyboardKey.comma);
   }
   final nav = find.byKey(Key('settings_nav_$id'));
   if (nav.evaluate().isEmpty) {

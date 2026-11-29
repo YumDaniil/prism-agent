@@ -9,6 +9,7 @@ import 'package:prism_agent/ui/widgets/chat_tabs.dart';
 
 import 'support/fake_gateway.dart';
 import 'support/sidebar_panel.dart';
+import 'support/platform_keys.dart';
 
 /// ⌘/Ctrl+T must open a new chat in a NEW TAB, not just another chat; ⌘N keeps
 /// creating a plain new chat. The strip switches and closes tabs.
@@ -36,10 +37,7 @@ Future<ChatController> _pumpApp(WidgetTester tester) async {
 }
 
 Future<void> _pressCommand(WidgetTester tester, LogicalKeyboardKey key) async {
-  await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-  await tester.sendKeyEvent(key);
-  await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-  await tester.pumpAndSettle();
+  await pressCommandKey(tester, key);
 }
 
 /// The close control of the tab labelled [title] (drafts are all «Новый чат»).

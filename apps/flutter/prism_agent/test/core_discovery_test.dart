@@ -87,12 +87,16 @@ void main() {
     });
 
     test('finds the core four levels above the executable', () {
-      // build/linux/x64/release/bundle/prism_agent → project root.
+      // build/<os>/<arch>/release/bundle/prism_agent → project root. The four
+      // levels are the same on every host; only the folder names differ.
       final root = '${sandbox.path}/bundle-project';
       final core = _makeCore(root);
-      final bundle = Directory('$root/build/linux/x64/release/bundle')
-        ..createSync(recursive: true);
-      final binary = File('${bundle.path}/prism_agent')..writeAsStringSync('');
+      final bundle = Directory(
+        '$root/build/${Platform.isWindows ? 'windows/x64/runner/Release' : 'linux/x64/release/bundle'}',
+      )..createSync(recursive: true);
+      final binary = File(
+        '${bundle.path}/${Platform.isWindows ? 'prism_agent.exe' : 'prism_agent'}',
+      )..writeAsStringSync('');
       final config = detect(
         executablePath: binary.path,
         currentDirectory: bundle.path,

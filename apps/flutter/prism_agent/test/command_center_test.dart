@@ -10,6 +10,7 @@ import 'package:prism_agent/ui/widgets/settings_window.dart';
 
 import 'support/fake_gateway.dart';
 import 'support/sidebar_panel.dart';
+import 'support/platform_keys.dart';
 
 Future<void> _pumpApp(WidgetTester tester, ChatController controller) async {
   tester.view.physicalSize = const Size(1280, 820);
@@ -29,10 +30,7 @@ Future<void> _pumpApp(WidgetTester tester, ChatController controller) async {
 }
 
 Future<void> _pressCommandPeriod(WidgetTester tester) async {
-  await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-  await tester.sendKeyEvent(LogicalKeyboardKey.period);
-  await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-  await tester.pumpAndSettle();
+  await pressCommandKey(tester, LogicalKeyboardKey.period);
 }
 
 String _heading(WidgetTester tester) {

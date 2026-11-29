@@ -15,6 +15,7 @@ import 'package:prism_agent/ui/widgets/composer.dart';
 
 import 'support/fake_gateway.dart';
 import 'support/sidebar_panel.dart';
+import 'support/platform_keys.dart';
 
 Future<Directory> _tempDir() async {
   final dir = await Directory.systemTemp.createTemp('prism-appearance-');
@@ -362,10 +363,7 @@ void main() {
       expect(controller.compactWindow, isFalse);
 
       // ⌘Ж on a Russian layout is the physical semicolon key.
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.semicolon);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-      await tester.pumpAndSettle();
+      await pressCommandKey(tester, LogicalKeyboardKey.semicolon);
       expect(controller.compactWindow, isTrue);
       expect(find.byType(ChatSidebar), findsNothing);
     });

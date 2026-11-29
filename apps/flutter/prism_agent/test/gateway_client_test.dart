@@ -18,6 +18,21 @@ GatewayConfig _testConfig({
   );
 }
 
+/// A real core next to this checkout: `prism_cli/`, `tui_gateway/` and a venv.
+///
+/// Two tests below read the *machine*, not a fixture: they assert that
+/// autodetect finds the checkout the test was started from. A VM with the full
+/// source tree has that; a bare runner, which checks out only what the build
+/// needs, does not — and Android/Windows CI is exactly that. The condition is
+/// computed, never hard-coded, so the tests still run wherever a core exists.
+bool get _hasRealCore {
+  final root = Directory.current.parent.parent.parent.path;
+  return Directory('$root/prism_cli').existsSync() &&
+      Directory('$root/tui_gateway').existsSync() &&
+      (Directory('$root/.venv').existsSync() ||
+          File('$root/.venv/pyvenv.cfg').existsSync());
+}
+
 void main() {
   group('GatewayConfig', () {
     test('autodetects the checkout, venv python and an isolated home', () {
@@ -30,10 +45,13 @@ void main() {
         File('${config.projectRoot}/tui_gateway/entry.py').existsSync(),
         isTrue,
       );
-      expect(config.pythonExecutable, contains('.venv/bin/python'));
+      expect(
+        config.pythonExecutable,
+        anyOf(contains('.venv/bin/python'), contains(r'.venv\Scripts')),
+      );
       expect(config.resolvedHomeDirectory, contains('.prism-build-scratch'));
       expect(config.resolvedHomeDirectory, isNot(contains('.hermes')));
-    });
+    }, skip: _hasRealCore ? false : 'no Prism Core checkout next to the tests');
 
     test('default runtime home is stable across launches', () {
       // `session.list`/`resume` only survive a restart when state.db stays at
@@ -43,10 +61,14 @@ void main() {
       expect(second.resolvedHomeDirectory, first.resolvedHomeDirectory);
       expect(
         first.resolvedHomeDirectory,
-        endsWith('/flutter-prism-home/profile'),
+        endsWith(
+          Platform.isWindows
+              ? r'.prism-build-scratch\flutter-prism-home\profile'
+              : '/flutter-prism-home/profile',
+        ),
       );
       expect(first.resolvedHomeDirectory, isNot(contains('.hermes')));
-    });
+    }, skip: _hasRealCore ? false : 'no Prism Core checkout next to the tests');
 
     test('starts the real gateway on the same command line as macOS', () {
       expect(GatewayConfig.serveArguments(54321), <String>[

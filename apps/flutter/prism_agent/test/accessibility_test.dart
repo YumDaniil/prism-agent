@@ -12,6 +12,7 @@ import 'package:prism_agent/ui/widgets/process_section.dart';
 
 import 'support/fake_gateway.dart';
 import 'support/sidebar_panel.dart';
+import 'support/platform_keys.dart';
 
 const List<Map<String, dynamic>> _sessions = <Map<String, dynamic>>[
   <String, dynamic>{
@@ -242,10 +243,7 @@ void main() {
     );
     expect(field.focusNode?.hasFocus, isTrue);
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await tester.pumpAndSettle();
+    await pressCommandKey(tester, LogicalKeyboardKey.keyK);
     expect(find.byKey(const Key('command_center_panel')), findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);

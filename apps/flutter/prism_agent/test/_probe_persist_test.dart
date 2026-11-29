@@ -18,23 +18,18 @@ void main() {
         provider: 'anthropic',
         modelIds: const <String>['model-a'],
       ),
+      autoConnect: false,
     );
     addTearDown(controller.dispose);
     await tester.pumpWidget(PrismAgentApp(controller: controller));
     await tester.pumpAndSettle();
-    // ignore: avoid_print
-    print('connected=${controller.isConnected}');
+    // The app answers the launch overlay only once a core is connected; without
+    // this the panel stays under the settings barrier and taps go nowhere.
+    await controller.connect();
+    await tester.pumpAndSettle();
     await openChatPanel(tester);
     await tester.tap(find.byKey(const Key('sidebar_settings')));
-    await tester.pump();
-    // ignore: avoid_print
-    print('settings opened');
-    await tester.pump(const Duration(seconds: 1));
-    // ignore: avoid_print
-    print('pumped 1s');
     await tester.pumpAndSettle();
-    // ignore: avoid_print
-    print('settled');
     expect(find.byKey(const Key('settings_language_menu')), findsOneWidget);
   });
 }

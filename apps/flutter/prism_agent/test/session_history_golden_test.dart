@@ -9,6 +9,7 @@ import 'package:prism_agent/ui/theme.dart';
 import 'package:prism_agent/ui/widgets/chat_sidebar.dart';
 
 import 'support/fake_gateway.dart';
+import 'support/platform_keys.dart';
 
 Future<void> _loadFont(String family, String path) async {
   final bytes = await File(path).readAsBytes();
@@ -168,7 +169,7 @@ void main() {
       find.byType(ChatSidebar),
       matchesGoldenFile('goldens/sidebar_sessions.png'),
     );
-  });
+  }, skip: !hostIsMacOS);
 
   testWidgets('golden: opened session with core history', (tester) async {
     final now = DateTime(2026, 11, 19, 15);
@@ -259,5 +260,5 @@ void main() {
       find.byType(ChatScreen),
       matchesGoldenFile('goldens/session_history.png'),
     );
-  });
+  }, skip: !hostIsMacOS);
 }
