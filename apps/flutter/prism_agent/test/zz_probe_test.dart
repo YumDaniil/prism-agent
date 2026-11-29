@@ -5,10 +5,8 @@ import 'support/platform_keys.dart';
 
 void main() {
   test('probe', () {
-    // ignore: avoid_print
-    print('isMac=${Platform.isMacOS} host=$hostIsMacOS mod=$commandModifier default=${PrismHotKeySpec.defaultSpec.displayText} exe=${Platform.resolvedExecutable} version=${Platform.operatingSystemVersion}');
+    final a = PrismHotKeySpec.parse('alt+cmd+p').spec;
+    final b = PrismHotKeySpec.defaultSpec;
+    print('PROBE isMac=${Platform.isMacOS} host=$hostIsMacOS mod=$commandModifier default=${b.displayText} eq=${a == b} defForFalse=${PrismHotKeySpec.defaultFor(false).displayText} exe=${Platform.resolvedExecutable}');
   });
 }
-
-// hostIsMacOS true on Windows is impossible; this probe prints the values the
-// other suites read so a failure can be told apart from a stale binary.
