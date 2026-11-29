@@ -74,7 +74,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   // Origin (0, 0) and `Centered(true)`: `Win32Window::Create` centres the
   // frame on the work area of the monitor the origin falls on.
-  constexpr Win32Window::Point origin(0, 0);
+  const Win32Window::Point origin(0, 0);
   if (!window.Create(L"Prism Agent 0.1.11.11 (build 317)", origin, size,
                      true)) {
     return EXIT_FAILURE;

@@ -74,7 +74,7 @@ const flutter::EncodableMap* ArgumentsOf(
 
 // A chord copied out of the member state, so the lock can be released before
 // the system calls that may take time.
-struct Chord {
+struct PrismChord {
   std::string key;
   bool control = false;
   bool alt = false;
@@ -82,7 +82,7 @@ struct Chord {
   bool meta = false;
 };
 
-flutter::EncodableValue SpecValue(const Chord& chord) {
+flutter::EncodableValue SpecValue(const PrismChord& chord) {
   flutter::EncodableMap spec;
   spec[flutter::EncodableValue("key")] = flutter::EncodableValue(chord.key);
   spec[flutter::EncodableValue("control")] =
@@ -93,7 +93,7 @@ flutter::EncodableValue SpecValue(const Chord& chord) {
   return flutter::EncodableValue(spec);
 }
 
-flutter::EncodableValue Answer(bool ok, bool registered, const Chord* chord,
+flutter::EncodableValue Answer(bool ok, bool registered, const PrismChord* chord,
                                const char* error) {
   flutter::EncodableMap answer;
   answer[flutter::EncodableValue("ok")] = flutter::EncodableValue(ok);
@@ -230,12 +230,12 @@ void PrismHotKeyCenter::HandleMethod(
     return;
   }
   if (method == "status") {
-    Chord chord;
+    PrismChord chord;
     bool registered = false;
     {
       std::lock_guard<std::mutex> lock(mutex_);
       registered = registered_;
-      chord = Chord{spec_key_, spec_control_, spec_alt_, spec_shift_,
+      chord = PrismChord{spec_key_, spec_control_, spec_alt_, spec_shift_,
                     spec_meta_};
     }
     result->Success(Answer(true, registered, &chord, nullptr));
@@ -263,7 +263,7 @@ void PrismHotKeyCenter::HandleRegister(
     result->Error("registration_failed", "register needs a spec map");
     return;
   }
-  Chord next;
+  PrismChord next;
   auto key_value = arguments->find(flutter::EncodableValue("key"));
   if (key_value != arguments->end() &&
       std::holds_alternative<std::string>(key_value->second)) {
@@ -303,13 +303,13 @@ void PrismHotKeyCenter::HandleRegister(
   bool previous_registered = false;
   UINT previous_modifiers = 0;
   UINT previous_key = 0;
-  Chord previous;
+  PrismChord previous;
   {
     std::lock_guard<std::mutex> lock(mutex_);
     previous_registered = registered_;
     previous_modifiers = modifiers_;
     previous_key = virtual_key_;
-    previous = Chord{spec_key_, spec_control_, spec_alt_, spec_shift_,
+    previous = PrismChord{spec_key_, spec_control_, spec_alt_, spec_shift_,
                      spec_meta_};
   }
   if (previous_registered && virtual_key == previous_key &&
