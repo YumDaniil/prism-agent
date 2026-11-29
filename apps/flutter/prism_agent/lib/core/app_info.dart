@@ -1,13 +1,13 @@
 /// Build identity of the Flutter client.
 ///
-/// `pubspec.yaml` carries `0.1.11+317` (the three-segment form pub requires);
+/// `pubspec.yaml` carries `0.1.11+318` (the three-segment form pub requires);
 /// the human-readable display version is the fourth-digit release the desktop
 /// reference uses. Both are compiled in, so the About section never has to
 /// guess and never reads a file at runtime.
 abstract final class PrismAppInfo {
   static const String appName = 'Prism Agent';
-  static const String version = '0.1.11.11';
-  static const int build = 317;
+  static const String version = '0.1.11.12';
+  static const int build = 318;
 
   /// Feedback address shown in the Help menu; `MainFlutterWindow.swift` opens
   /// it through `NSWorkspace`.

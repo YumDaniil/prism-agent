@@ -317,25 +317,24 @@ void main() {
     await _settle(tester);
 
     expect(gateway.createCalls, 1);
-      expect(gateway.createdTitles.single, 'Почини сборку CI');
-      expect(controller.activeSession.id, draftId);
-      expect(controller.activeSession.isStored, isTrue);
-      expect(controller.activeSession.storedId, 'stored-1');
-      expect(controller.activeSession.title, 'Почини сборку CI');
+    expect(gateway.createdTitles.single, 'Почини сборку CI');
+    expect(controller.activeSession.id, draftId);
+    expect(controller.activeSession.isStored, isTrue);
+    expect(controller.activeSession.storedId, 'stored-1');
+    expect(controller.activeSession.title, 'Почини сборку CI');
 
-      final saved = controller.sessions.where((s) => s.isStored).toList();
-      expect(saved, hasLength(1));
-      expect(saved.single.id, draftId);
-      expect(saved.single.title, 'Почини сборку CI');
-      expect(saved.single.preview, isNot('Черновик'));
+    final saved = controller.sessions.where((s) => s.isStored).toList();
+    expect(saved, hasLength(1));
+    expect(saved.single.id, draftId);
+    expect(saved.single.title, 'Почини сборку CI');
+    expect(saved.single.preview, isNot('Черновик'));
 
-      // From here it is an ordinary chat: rename goes to the core, not to a
-      // client-only title.
-      expect(await controller.renameChat(draftId, 'Сборка CI'), isTrue);
-      expect(gateway.titleCalls.single['title'], 'Сборка CI');
-      expect(controller.activeSession.title, 'Сборка CI');
-    },
-  );
+    // From here it is an ordinary chat: rename goes to the core, not to a
+    // client-only title.
+    expect(await controller.renameChat(draftId, 'Сборка CI'), isTrue);
+    expect(gateway.titleCalls.single['title'], 'Сборка CI');
+    expect(controller.activeSession.title, 'Сборка CI');
+  });
 
   testWidgets('typed draft text survives switching to another chat', (
     tester,

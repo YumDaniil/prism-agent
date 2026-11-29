@@ -2,8 +2,8 @@ name: prism_agent
 description: "Prism Agent desktop client (Flutter skeleton)."
 publish_to: 'none'
 # pub requires three numeric segments; the display version used by the app
-# titles and bundle is 0.1.12.1 (build 317).
-version: 0.1.11+317
+# titles and bundle is 0.1.11.12 (build 318).
+version: 0.1.11+318
 
 environment:
   sdk: ^3.14.0

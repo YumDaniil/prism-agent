@@ -19,7 +19,7 @@ class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     self.contentViewController = flutterViewController
-    self.title = "Prism Agent 0.1.11.11 (build 317)"
+    self.title = "Prism Agent 0.1.11.12 (build 318)"
 
     // The reference opens at 1180 × 760 with a 980 × 620 floor
     // (`App.swift:189–190`, `PrismWindowControl.swift:161–164`). The xib now
