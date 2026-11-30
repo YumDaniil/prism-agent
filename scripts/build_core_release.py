@@ -71,24 +71,6 @@ CORE_DIRS = (
     "assets",
     "locales",
 )
-CORE_ROOT_FILES = (
-    "run_agent.py", "cli.py", "utils.py", "model_tools.py", "toolsets.py",
-    "toolset_distributions.py", "hermes_state.py", "hermes_state_common.py",
-    "hermes_state_compression.py", "hermes_state_dbfile.py", "hermes_state_errors.py",
-    "hermes_state_fts.py", "hermes_state_gateway.py", "hermes_state_guard.py",
-    "hermes_state_holders.py", "hermes_state_ids.py", "hermes_state_lockguard.py",
-    "hermes_state_maintenance.py", "hermes_state_messages.py",
-    "hermes_state_portability.py", "hermes_state_readpool.py",
-    "hermes_state_registry.py", "hermes_state_repair.py", "hermes_state_rewind.py",
-    "hermes_state_schema.py", "hermes_state_search.py", "hermes_state_sessions.py",
-    "hermes_state_telegram.py", "hermes_state_titles.py", "hermes_state_usage.py",
-    "hermes_state_user_copy.py", "hermes_state_wal.py", "hermes_constants.py",
-    "hermes_logging.py", "hermes_time.py", "hermes_bootstrap.py", "prism_paths.py",
-    "mcp_serve.py", "batch_runner.py", "mini_swe_runner.py",
-    "trajectory_compressor.py", "registration_lifecycle.py", "setup.py",
-)
-# Из них настоящими точками входа/импорта являются не все: в verify
-# проверяется, что каждый вложенный корневой модуль импортируется.
 CORE_EXTRA_FILES = (
     "pyproject.toml",
     "requirements-runtime.txt",
@@ -168,30 +150,37 @@ def core_sources() -> list[tuple[str, Path]]:
             missing.append(name + "/")
             continue
         items.append((name, src))
-    for name in CORE_ROOT_FILES + CORE_EXTRA_FILES:
+    # Корневые *.py берём целиком, а не по списку: один забытый файл ломает
+    # старт ядра, и это видно только у пользователя.
+    for src in sorted(REPO.glob("*.py")):
+        items.append((src.name, src))
+    for name in CORE_EXTRA_FILES:
         src = REPO / name
-        if not src.is_file():
-            if name in CORE_ROOT_FILES:
-                missing.append(name)
-            continue
-        items.append((name, src))
+        if src.is_file():
+            items.append((name, src))
     if missing:
         die("в исходниках нет: " + ", ".join(missing))
     return items
 
 
 def flatten_symlinks(dest: Path, base: Path) -> None:
-    """Симлинки → копии: zip теряет их, а Windows не умеет вовсе."""
+    """Симлинки → обычные файлы (zip их не сохраняет).
+
+    На macOS-сборке python-build-standalone python3.11 — единственный файл, а
+    python/python3 — симлинки на него (жёсткая ссылка = один inode). В
+    Linux-сборке после распаковки это три отдельных inode по 55 МБ, жёсткой
+    ссылки не будет — копируется. Основную экономию даёт один Python на архив
+    (см. build_platform_core).
+    """
     for path in sorted(dest.rglob("*"), key=lambda p: len(p.parts)):
         if not path.is_symlink():
             continue
         target = path.resolve()
-        rel = Path(os.path.relpath(target, base))
-        real = dest / rel
+        real = dest / Path(os.path.relpath(target, base))
         path.unlink()
         if target.is_dir() and real.is_dir():
             shutil.copytree(real, path, symlinks=False, copy_function=shutil.copy2)
-        elif target.is_file() and real.is_file():
+        elif real.is_file():
             shutil.copy2(real, path)
 
 
@@ -236,8 +225,22 @@ def command_stage(_args: argparse.Namespace) -> int:
 
 # --------------------------------------------------------------------------- verify
 
+# Настоящий ключ: префикс `sk-`/`sk-or-v1-` + минимум 20 символов алфавита
+# ключа — буквы в разном регистре, цифры, `_` и `-`, — и не меньше пяти цифр.
+# CSS-имена вроде `sk-image-…-position` и `sk-line-through` не проходят.
+KEY_BODY = rb"[A-Za-z0-9_-]{20,}"
+
+
+def _looks_like_key(body: bytes) -> bool:
+    if body.startswith((b"sk-image", b"sk-line", b"sk-con", b"sk-xxx", b"sk-ima")):
+        return False
+    digits = sum(chr(ch).isdigit() for ch in body)
+    letters = sum(chr(ch).isalpha() for ch in body)
+    return digits >= 5 and letters >= 10
+
+
 SECRET_PATTERNS = (
-    ("sk-", re.compile(rb"sk-[A-Za-z0-9_-]{20,}")),
+    ("sk-", re.compile(rb"sk-(?:(?:or-v1|proj|ant)-)?" + KEY_BODY)),
     ("ghp_", re.compile(rb"gh[pousr]_[A-Za-z0-9]{30,}")),
     ("github_pat_", re.compile(rb"github_pat_[A-Za-z0-9_]{20,}")),
     ("aws", re.compile(rb"AKIA[0-9A-Z]{16}")),
@@ -261,11 +264,8 @@ def command_verify(args: argparse.Namespace) -> int:
         if not exe.is_file():
             problems.append(f"нет python/{flavor}")
 
-    manifest = {str(p.relative_to(root)): sha256(p) for p in sorted(root.rglob("*"))
-                if p.is_file() and not p.is_symlink()}
-    manifest_path = root / "SHA256SUMS.txt"
-    manifest_path.write_text("\n".join(f"{h}  {p}" for p, h in manifest.items()) + "\n",
-                             encoding="utf-8")
+    # SHA256SUMS внутрь ядра не пишем: ядро копируется как есть, а лишний
+    # список всех файлов не нужен ни клиенту, ни первому запуску.
 
     codesigned: set[str] = set()
     if shutil.which("codesign"):
@@ -300,6 +300,8 @@ def command_verify(args: argparse.Namespace) -> int:
             for kind, pattern in SECRET_PATTERNS:
                 for match in pattern.finditer(data):
                     snippet = match.group(0)
+                    if kind == "sk-" and not _looks_like_key(snippet[3:]):
+                        continue
                     offset = match.start()
                     # Подпись/манифест содержат случайные base64 — их разбирает
                     # отдельная проверка ниже; здесь же она просто пропускается.
@@ -309,9 +311,10 @@ def command_verify(args: argparse.Namespace) -> int:
                     real_hits.append({"path": rel, "kind": kind, "line": line,
                                       "text": snippet[:40].decode("latin-1", "replace")})
 
-    topic = len(re.findall(rb"sk-[A-Za-z0-9]", b"".join(
-        p.read_bytes() for p in root.rglob("*") if p.is_file() and p.suffix in (".py", ".md", ".txt", ".toml")
-        and p.stat().st_size < 4 * 1024 * 1024 and not p.name.startswith("SHA256SUMS"))))
+    topic = 0
+    for p in root.rglob("*"):
+        if p.is_file() and p.suffix in (".py", ".md", ".txt", ".toml") and p.stat().st_size < 4 * 1024 * 1024:
+            topic += len(re.findall(rb"sk-[A-Za-z0-9]", p.read_bytes()))
 
     log(f"Реальных секретов и запрещённых файлов: {len(real_hits)}")
     for hit in real_hits[:40]:
@@ -319,7 +322,7 @@ def command_verify(args: argparse.Namespace) -> int:
     log(f"Упоминаний sk-… (примеры в документации и коде): {topic}")
     if real_hits:
         problems.append(f"{len(real_hits)} реальных совпадений")
-    log(f"Размер: {mib(du(root))}, файлов: {len(manifest)}")
+    log(f"Размер: {mib(du(root))}, файлов: {sum(len(f) for _, _, f in os.walk(root))}")
     if problems:
         die("; ".join(problems))
     log("OK: ядро полное, ключей и личных файлов нет")
@@ -432,6 +435,14 @@ def command_package_macos(args: argparse.Namespace) -> int:
         # Universal: обе архитектуры Python и сборка .app через lipo.
         die("universal не поддерживается: сборка Flutter односторонняя")
     subprocess.run(["/usr/bin/xattr", "-cr", str(target)], capture_output=True)
+    # Настоящая папка ядра — для тех, кто предпочитает ЯДРО ОТДЕЛЬНО (и для
+    # распаковки без симлинка). Симлинк держит её внутри бандла.
+    framework = target / "Contents" / "Frameworks"
+    framework.mkdir(parents=True, exist_ok=True)
+    link = framework / "prism-core"
+    if link.exists() or link.is_symlink():
+        link.unlink()
+    link.symlink_to(Path("..") / "Resources" / "prism-core")
     res = subprocess.run(["/usr/bin/codesign", "--force", "--deep", "--sign", "-", str(target)],
                          capture_output=True, text=True)
     if res.returncode != 0:
