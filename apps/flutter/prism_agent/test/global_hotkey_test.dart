@@ -82,10 +82,15 @@ void main() {
 
       expect(parsed.isOk, isTrue);
       // Every host parses the macOS spelling; only macOS makes it the default.
+      // Off macOS the same press is ⌃⌥P, so the printed chord is the host's.
       final defaultIsMac = hostIsMacOS;
-      expect(parsed.spec, PrismHotKeySpec.defaultFor(defaultIsMac));
-      expect(parsed.spec!.displayText, '⌥⌘P');
-      expect(parsed.spec!.storageValue, 'alt+cmd+p');
+      final hostDefault = PrismHotKeySpec.defaultFor(defaultIsMac);
+      expect(parsed.spec, hostDefault);
+      expect(hostDefault.displayText, defaultIsMac ? '⌥⌘P' : '⌃⌥P');
+      expect(
+        hostDefault.storageValue,
+        defaultIsMac ? 'alt+cmd+p' : 'ctrl+alt+p',
+      );
       expect(
         PrismHotKeySpec.defaultSpec,
         PrismHotKeySpec.defaultFor(hostIsMacOS),
@@ -93,11 +98,14 @@ void main() {
     });
 
     test('modifier order and aliases do not matter', () {
+      // Option plus the host's Command key, spelled every way the recorder and
+      // a person can write it: ⇧-free, one Alt, one command modifier.
+      final hostCommand = hostIsMacOS ? 'cmd' : 'ctrl';
       for (final raw in <String>[
-        'cmd+alt+p',
-        'CMD+ALT+P',
-        'command+option+p',
-        '⌥⌘P',
+        '$hostCommand+alt+p',
+        '${hostCommand.toUpperCase()}+ALT+P',
+        hostIsMacOS ? 'command+option+p' : 'ctrl+option+p',
+        hostIsMacOS ? '⌥⌘P' : '⌃⌥P',
       ]) {
         expect(
           PrismHotKeySpec.parse(raw).spec,

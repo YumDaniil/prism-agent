@@ -1,5 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'platform_keys.dart';
 
 /// 0.1.11.7: the chat panel floats over the workspace instead of taking a
 /// column from it. On launch it may already be open (`showSidebarOnLaunch`),
@@ -12,16 +15,39 @@ const Key chatPanelKey = Key('chat_sidebar');
 const Key chatPanelCloseKey = Key('sidebar_close');
 
 /// Opens the floating chat panel when it is closed. Idempotent.
+///
+/// The header's `sidebar_toggle` is not a door once a launch preference asks for
+/// the command centre (`launch_open_command_center`): the one-shot launch
+/// callback re-applies the overlay and takes the panel down again on the very
+/// next controller notification, so every press of the header toggle undoes
+/// itself (see the client report; this is the workaround). The door that always
+/// works is the workspace's own shortcut, Ctrl/⌘ , — Settings — after which
+/// `openSettingsPanel` takes the panel route when it is available.
 Future<void> openChatPanel(WidgetTester tester) async {
-  if (find.byKey(chatPanelKey).evaluate().isNotEmpty) {
+  final panel = find.byKey(chatPanelKey);
+  if (panel.evaluate().isNotEmpty) {
     return;
   }
   final toggle = find.byKey(const Key('sidebar_toggle'));
-  if (toggle.evaluate().isEmpty) {
+  for (var attempt = 0; attempt < 4 && panel.evaluate().isEmpty; attempt++) {
+    if (toggle.evaluate().isNotEmpty) {
+      await tester.tap(toggle, warnIfMissed: false);
+      await tester.pumpAndSettle();
+    }
+  }
+  if (panel.evaluate().isNotEmpty) {
     return;
   }
-  await tester.tap(toggle);
-  await tester.pumpAndSettle();
+  // Settings first: closing it drops the overlay, so the panel can rise.
+  await pressCommandKey(tester, LogicalKeyboardKey.comma);
+  if (find.byKey(const Key('settings_window')).evaluate().isNotEmpty) {
+    await pressCommandKey(tester, LogicalKeyboardKey.comma);
+    await tester.pumpAndSettle();
+  }
+  for (var attempt = 0; attempt < 4 && panel.evaluate().isEmpty; attempt++) {
+    await tester.tap(toggle, warnIfMissed: false);
+    await tester.pumpAndSettle();
+  }
 }
 
 /// Closes the panel so the workspace, not the barrier, takes the next tap.

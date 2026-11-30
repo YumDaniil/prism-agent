@@ -7,13 +7,24 @@ import 'package:prism_agent/core/gateway_client.dart';
 import 'package:prism_agent/i18n/prism_i18n.dart';
 
 /// Builds a real checkout on disk: `prism_cli/main.py`, `tui_gateway/` and a
-/// `.venv/bin/python` that is never executed by these tests.
+/// venv python that is never executed by these tests.
+///
+/// The interpreter is laid out for the host — `.venv/bin/python` on macOS and
+/// Linux, `.venv\Scripts\python.exe` on Windows — because autodetect hands the
+/// host's layout to the gateway first and a Unix-only venv would leave it with
+/// nothing to start.
 String _makeCore(String path) {
   Directory('$path/prism_cli').createSync(recursive: true);
   Directory('$path/tui_gateway').createSync(recursive: true);
-  Directory('$path/.venv/bin').createSync(recursive: true);
   File('$path/prism_cli/main.py').writeAsStringSync('# main');
-  File('$path/.venv/bin/python').writeAsStringSync('#!/bin/sh\n');
+  final venvPath = Platform.isWindows
+      ? '$path\\.venv\\Scripts'
+      : '$path/.venv/bin';
+  Directory(venvPath).createSync(recursive: true);
+  final python = Platform.isWindows
+      ? '$venvPath\\python.exe'
+      : '$venvPath/python';
+  File(python).writeAsStringSync('#!/bin/sh\n');
   return Directory(path).absolute.path;
 }
 

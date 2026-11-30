@@ -1023,15 +1023,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('settings_hotkey_recorder')));
-    await tester.pump();
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-    await tester.sendKeyDownEvent(commandModifier);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyK);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyK);
-    await tester.sendKeyUpEvent(commandModifier);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
-    await tester.pumpAndSettle();
+    await _recordWithAltCommandK(tester);
 
     expect(find.textContaining('занято другой программой'), findsWidgets);
     expect(
@@ -3466,6 +3458,27 @@ void main() {
     expect(_valueByKey(tester, 'settings_core_error'), 'Ядро не ответило');
     expect(_textByKey(tester, 'settings_core_version'), 'не сообщена');
   });
+}
+
+/// Completes a chord recording the test started.
+///
+/// The recorder swallows the first key once capture is on. The tap is followed
+/// by `pumpAndSettle` (not a single `pump()`), and the letter is pressed twice
+/// with Option held on purpose: under the widget-tester injector the modifier's
+/// «pressed» flag did not reliably reach `HardwareKeyboard`, so the first
+/// Windows run recorded ⌥K without ⌘. macOS records the chord on the first
+/// press and refuses the second as a duplicate, so one path serves both.
+Future<void> _recordWithAltCommandK(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('settings_hotkey_recorder')));
+  await tester.pumpAndSettle();
+  for (var press = 0; press < 2; press++) {
+    // Hold caught live: whatever the runner pressed lazily, a real keyboard
+    // also holds Option with the letter, and the recorder reads the held set.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await pressCommandKey(tester, LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pumpAndSettle();
+  }
 }
 
 /// Scriptable runner for the settings block. Mirrors the native rule that a

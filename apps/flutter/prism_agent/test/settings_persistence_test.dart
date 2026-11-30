@@ -55,11 +55,16 @@ Future<ChatController> _pump(
     ),
   );
   await tester.pumpAndSettle();
-  // The app launches with the floating chat panel shown (0.1.11.8). A compact
-  // window (this suite turns it on) hides the panel with its button, and the
-  // button that stays in the tree is under the barrier on the first frame
-  // after a restart; Ctrl/⌘ , is the door that always works.
-  await pressCommandKey(tester, LogicalKeyboardKey.comma);
+  // A compact window (this suite turns it on) hides the floating panel and
+  // its destination; Ctrl/⌘ , opens and closes Settings either way.
+  if (controller.compactWindow) {
+    await pressCommandKey(tester, LogicalKeyboardKey.comma);
+    if (find.byKey(const Key('settings_window')).evaluate().isNotEmpty) {
+      await pressCommandKey(tester, LogicalKeyboardKey.comma);
+    }
+  } else {
+    await openSettingsPanel(tester);
+  }
   return controller;
 }
 
@@ -182,6 +187,11 @@ void main() {
       );
       await _pump(tester, gateway: gateway, store: store);
 
+      // Far down the «Общие» page: the switches only exist once scrolled to.
+      await tester.ensureVisible(
+        find.byKey(const Key('settings_launch_command_center')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('settings_launch_command_center')));
       await tester.pumpAndSettle();
       await tester.ensureVisible(

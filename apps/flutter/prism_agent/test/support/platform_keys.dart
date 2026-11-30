@@ -41,6 +41,45 @@ Future<void> pressCommandKey(
   await tester.pumpAndSettle();
 }
 
+/// Whether a whole Prism Core checkout exists at [root].
+///
+/// `flutter test` on a CI runner has the client only: no `.venv`, no Python
+/// dependencies, and `GatewayConfig.autodetect` in `PrismAgentApp` therefore
+/// shows `PrismCorePickerScreen` instead of a workspace. A suite that pumps the
+/// whole app and then looks for chat or settings widgets cannot pass there no
+/// matter what the code does. The check reads the disk, not the platform, so a
+/// runner that does have a core (a developer machine) still runs the suite.
+bool hasPrismCore([String? root]) =>
+    findPrismCoreRoot(root ?? Directory.current.path) != null;
+
+/// The first folder at or above [from] that holds a core checkout, or null.
+String? findPrismCoreRoot(String from) {
+  var current = Directory(from).absolute;
+  for (var depth = 0; depth < 16; depth++) {
+    if (File('${current.path}/prism_cli/main.py').existsSync() &&
+        Directory('${current.path}/tui_gateway').existsSync() &&
+        (File('${current.path}/.venv/bin/python').existsSync() ||
+            File('${current.path}/.venv/Scripts/python.exe').existsSync())) {
+      return current.path;
+    }
+    final parent = current.parent;
+    if (parent.path == current.path) {
+      return null;
+    }
+    current = parent;
+  }
+  return null;
+}
+
+/// Why a whole-app suite must be skipped on this machine, or null to run it.
+///
+/// Pass it as `skip:` on the test: the message is what the runner prints, so it
+/// says «no core here» instead of leaving a silent green.
+String? get skipWithoutPrismCore => hasPrismCore()
+    ? null
+    : 'no Prism Core checkout on this machine: PrismAgentApp would show '
+          'the core picker instead of a workspace';
+
 /// Opens Settings from the floating chat panel's bottom destination.
 ///
 /// The panel covers the workspace with its barrier, so it is opened first;
@@ -50,6 +89,11 @@ Future<void> pressCommandKey(
 /// frame after a restart is the fragile one. Idempotent: when Settings is
 /// already open it does nothing.
 ///
+/// The header's toggle is only pressed when the panel's destination is not in
+/// the tree at all (the launch preference asked for a hidden panel). Pressing
+/// it unconditionally closed a panel that was already open: the header reports
+/// it as visible from the first frame, before the overlay panel has settled.
+///
 /// This lives here, not in each suite, because every suite had grown its own
 /// retry loop and a Windows-only tap miss then failed a different set of tests.
 Future<void> openSettingsPanel(WidgetTester tester) async {
@@ -58,7 +102,8 @@ Future<void> openSettingsPanel(WidgetTester tester) async {
     return;
   }
   await openChatPanel(tester);
-  final button = find.byKey(const Key('sidebar_settings'));
+  const settingsButton = Key('sidebar_settings');
+  final button = find.byKey(settingsButton);
   if (button.evaluate().isEmpty) {
     throw StateError('the chat panel has no settings destination');
   }
