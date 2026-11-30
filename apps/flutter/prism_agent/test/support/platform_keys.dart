@@ -101,6 +101,12 @@ Future<void> openSettingsPanel(WidgetTester tester) async {
   if (find.byKey(settingsWindow).evaluate().isNotEmpty) {
     return;
   }
+  // The shortcut always works; the floating panel and its destination do not
+  // exist in a compact window, so try the reliable door first.
+  await pressCommandKey(tester, LogicalKeyboardKey.comma);
+  if (find.byKey(settingsWindow).evaluate().isNotEmpty) {
+    return;
+  }
   await openChatPanel(tester);
   const settingsButton = Key('sidebar_settings');
   final button = find.byKey(settingsButton);
