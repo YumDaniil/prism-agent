@@ -9,24 +9,30 @@ import 'package:prism_agent/i18n/prism_i18n.dart';
 /// Builds a real checkout on disk: `prism_cli/main.py`, `tui_gateway/` and a
 /// venv python that is never executed by these tests.
 ///
-/// The interpreter is laid out for the host — `.venv/bin/python` on macOS and
-/// Linux, `.venv\Scripts\python.exe` on Windows — because autodetect hands the
-/// host's layout to the gateway first and a Unix-only venv would leave it with
-/// nothing to start.
-String _makeCore(String path) {
+/// [withWindowsLayout] adds `.venv\Scripts\python.exe` on top of the Unix
+/// `.venv/bin/python`; without it the checkout has the Unix venv only.
+String _makeCore(String path, {bool withWindowsLayout = false}) {
   Directory('$path/prism_cli').createSync(recursive: true);
   Directory('$path/tui_gateway').createSync(recursive: true);
   File('$path/prism_cli/main.py').writeAsStringSync('# main');
-  final venvPath = Platform.isWindows
-      ? '$path\\.venv\\Scripts'
-      : '$path/.venv/bin';
-  Directory(venvPath).createSync(recursive: true);
-  final python = Platform.isWindows
-      ? '$venvPath\\python.exe'
-      : '$venvPath/python';
-  File(python).writeAsStringSync('#!/bin/sh\n');
+  Directory('$path/.venv/bin').createSync(recursive: true);
+  File('$path/.venv/bin/python').writeAsStringSync('#!/bin/sh\n');
+  if (withWindowsLayout) {
+    Directory('$path\\.venv\\Scripts').createSync(recursive: true);
+    File('$path\\.venv\\Scripts\\python.exe').writeAsStringSync('');
+  }
   return Directory(path).absolute.path;
 }
+
+/// The interpreter autodetect hands the gateway for [core].
+///
+/// It is laid out for the host: `.venv\Scripts\python.exe` on Windows and
+/// `.venv/bin/python` elsewhere. A fake core built here carries the host's venv
+/// too, because production prefers the host's layout — a Unix-only checkout is
+/// still valid, but Windows then asks for `python.exe` that is not there.
+String _pythonIn(String core) => Platform.isWindows
+    ? '$core\\.venv\\Scripts\\python.exe'
+    : '$core/.venv/bin/python';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -84,10 +90,13 @@ void main() {
 
   group('automatic core search', () {
     test('finds a core in \$HOME/prism-agent with no environment at all', () {
-      final core = _makeCore('$home/prism-agent');
+      final core = _makeCore(
+        '$home/prism-agent',
+        withWindowsLayout: Platform.isWindows,
+      );
       final config = detect();
       expect(config.projectRoot, core);
-      expect(config.pythonExecutable, '$core/.venv/bin/python');
+      expect(config.pythonExecutable, _pythonIn(core));
       expect(config.pythonPath, core);
     });
 
@@ -101,7 +110,7 @@ void main() {
       // build/<os>/<arch>/release/bundle/prism_agent → project root. The four
       // levels are the same on every host; only the folder names differ.
       final root = '${sandbox.path}/bundle-project';
-      final core = _makeCore(root);
+      final core = _makeCore(root, withWindowsLayout: Platform.isWindows);
       final bundle = Directory(
         '$root/build/${Platform.isWindows ? 'windows/x64/runner/Release' : 'linux/x64/release/bundle'}',
       )..createSync(recursive: true);
@@ -112,13 +121,8 @@ void main() {
         executablePath: binary.path,
         currentDirectory: bundle.path,
       );
-      // On Windows the interpreter is `.venv\Scripts\python.exe`; the
-      // production code picks the layout by host, so the test does too.
-      final python = Platform.isWindows
-          ? '$core\\.venv\\Scripts\\python.exe'
-          : '$core/.venv/bin/python';
       expect(config.projectRoot, core);
-      expect(config.pythonExecutable, python);
+      expect(config.pythonExecutable, _pythonIn(core));
     });
 
     test('several candidates: the first in priority order wins', () {
@@ -158,12 +162,15 @@ void main() {
 
   group('remembered core path', () {
     test('takes priority over a discovered candidate', () {
-      final saved = _makeCore('${sandbox.path}/chosen');
+      final saved = _makeCore(
+        '${sandbox.path}/chosen',
+        withWindowsLayout: Platform.isWindows,
+      );
       final discovered = _makeCore('$home/prism-agent');
       final store = PrismCorePathStore(
         File('${stateDir.path}/client-state.json'),
       );
-      store.write(root: saved, python: '$saved/.venv/bin/python', leaf: false);
+      store.write(root: saved, python: _pythonIn(saved), leaf: false);
 
       final config = detect(
         savedCoreRoot: store.readRoot(),
@@ -172,18 +179,18 @@ void main() {
       );
       expect(saved, isNot(discovered));
       expect(config.projectRoot, saved);
-      expect(config.pythonExecutable, '$saved/.venv/bin/python');
+      expect(config.pythonExecutable, _pythonIn(saved));
     });
 
     test('survives a restart through client-state.json', () {
       final saved = _makeCore('${sandbox.path}/chosen');
       final file = File('${stateDir.path}/client-state.json');
       PrismCorePathStore(file)
-          .write(root: saved, python: '$saved/.venv/bin/python', leaf: false);
+          .write(root: saved, python: _pythonIn(saved), leaf: false);
       // A fresh reader, exactly like the next launch.
       final reread = PrismCorePathStore(file);
       expect(reread.readRoot(), saved);
-      expect(reread.readPython(), '$saved/.venv/bin/python');
+      expect(reread.readPython(), _pythonIn(saved));
       expect(reread.readLeaf(), isFalse);
       // Other preferences in the same file are untouched by the write.
       expect(file.readAsStringSync(), contains('core_project_root'));
@@ -234,7 +241,7 @@ void main() {
       expect(GatewayConfig.venvPython(empty.path), isNull);
       final core = _makeCore('${sandbox.path}/real');
       expect(GatewayConfig.looksLikeCoreRoot(core), isTrue);
-      expect(GatewayConfig.venvPython(core), '$core/.venv/bin/python');
+      expect(GatewayConfig.venvPython(core), _pythonIn(core));
     });
   });
 }

@@ -38,6 +38,12 @@ void main() {
     }
   });
 
+  /// The venv autodetect hands the gateway for a checkout on this host:
+  /// `.venv\Scripts\python.exe` on Windows, `.venv/bin/python` elsewhere.
+  String pythonIn(String path) => Platform.isWindows
+      ? '$path\\.venv\\Scripts\\python.exe'
+      : '$path/.venv/bin/python';
+
   String makeCore(String name) {
     final path = '${sandbox.path}/$name';
     Directory('$path/prism_cli').createSync(recursive: true);
@@ -45,6 +51,10 @@ void main() {
     Directory('$path/.venv/bin').createSync(recursive: true);
     File('$path/prism_cli/main.py').writeAsStringSync('');
     File('$path/.venv/bin/python').writeAsStringSync('');
+    if (Platform.isWindows) {
+      Directory('$path\\.venv\\Scripts').createSync(recursive: true);
+      File('$path\\.venv\\Scripts\\python.exe').writeAsStringSync('');
+    }
     return path;
   }
 
@@ -121,12 +131,12 @@ void main() {
     expect(find.byKey(const Key('core_picker_error')), findsNothing);
     final saved = PrismCorePathStore(stateFile);
     expect(saved.readRoot(), core);
-    expect(saved.readPython(), '$core/.venv/bin/python');
+    expect(saved.readPython(), pythonIn(core));
 
     await tester.tap(find.byKey(const Key('core_picker_retry')));
     await tester.pump();
     expect(connected, isNotNull);
     expect(connected!.projectRoot, core);
-    expect(connected!.pythonExecutable, '$core/.venv/bin/python');
+    expect(connected!.pythonExecutable, pythonIn(core));
   });
 }

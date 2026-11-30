@@ -314,8 +314,13 @@ void main() {
           dir.deleteSync(recursive: true);
         }
       });
-      final store = _store(dir)
-        ..writeGlobalHotKeySync(enabled: false, spec: 'alt+cmd+p');
+      // The stored chord is the host's: `defaultSpec` is ⌥⌘P on macOS and
+      // ⌃⌥P elsewhere, and a file naming the other platform's chord would be
+      // a different (valid) one.
+      final store = _store(dir)..writeGlobalHotKeySync(
+        enabled: false,
+        spec: PrismHotKeySpec.defaultSpec.storageValue,
+      );
       final bridge = _FakeBridge()..taken.add(PrismHotKeySpec.defaultSpec);
       final controller = PrismGlobalHotKeyController(
         store: store,
