@@ -40,9 +40,15 @@ MIN_MINOR = 11
 MAX_MINOR = 13  # как в pyproject.toml: requires-python = ">=3.11,<3.14"
 PIP_HELP_HOST = "pypi.org"
 REQUIREMENTS = "requirements-runtime.txt"
+# Проверяем не только «модуль импортируется», но и те внутренние модули,
+# чей импорт ломается от одного забытого файла: gateway собирает серверы
+# через tui_gateway.server, старт окна идёт через prism_cli.main.
 CHECK_MODULES = (
     "prism_cli.main",
     "tui_gateway",
+    "tui_gateway.server",
+    "prism_core",
+    "agent",
     "openai",
     "httpx",
     "fastapi",
@@ -76,16 +82,28 @@ def core_root() -> Path:
 
 
 def embedded_python(root: Path) -> Path | None:
-    """Вложенный Python из архива, если он на месте и запускается."""
-    candidates = (
-        [root / "python" / "python.exe", root / "python" / "pythonw.exe"]
-        if is_windows()
-        else [
+    """Вложенный Python из архива, если он на месте и запускается.
+
+    В архиве — один Python под систему, но на этапе сборки рядом могут лежать
+    и другие (Windows рядом с macOS), поэтому берём только тот, что подходит
+    этой системе: по имени файла (python.exe только для Windows) и по
+    реальной проверке запуска. В самой папке ядра всегда `python/`.
+    """
+    if is_windows():
+        candidates = [root / "python" / "python.exe"]
+    else:
+        candidates = [
             root / "python" / "bin" / "python3",
             root / "python" / "bin" / "python3.11",
             root / "python" / "bin" / "python",
         ]
-    )
+    # Совместимость со старыми сборками: там мир лежал в python/<os>/python.
+    candidates += [
+        path
+        for os_dir in sorted((root / "python").glob("*"))
+        if os_dir.is_dir() and (os_dir / "bin").is_dir()
+        for path in (os_dir / "bin" / "python3",)
+    ]
     for path in candidates:
         if path.is_file() and _runs(path):
             return path
@@ -137,10 +155,13 @@ def pick_python(root: Path, override: str | None) -> tuple[Path | None, str]:
         return path, "из --python"
     if embedded is not None:
         return embedded, "вложенный в архив"
-    for name in (("python", "py", "python3") if is_windows() else ("python3", "python3.11", "python")):
+    # Системный Python — запасной вариант: у него нет гарантий версии и
+    # зависимостей, зато первая настройка не падает на одном отсутствующем файле.
+    search = (("python", "python3") if is_windows() else ("python3", "python3.11", "python3.12", "python3.13"))
+    for name in search:
         found = shutil.which(name)
-        if found:
-            return Path(found), "установлен в системе"
+        if found and python_version(Path(found)) is not None:
+            return Path(found), "найден в системе"
     return None, "не найден"
 
 
@@ -197,7 +218,6 @@ def read_requirements(root: Path) -> list[str]:
 
 
 def check(root: Path, override: str | None) -> int:
-    out(f"Система: {describe_platform()}")
     out(f"Папка ядра: {root}")
     ok = True
 
@@ -235,6 +255,11 @@ def check(root: Path, override: str | None) -> int:
     venv = venv_python(root)
     venv_label = ".venv\\Scripts\\python.exe" if is_windows() else ".venv/bin/python"
     out(f"  [{'есть' if venv.is_file() else 'нет'}] {venv_label}")
+    for module in ("prism_cli", "tui_gateway"):
+        if (root / module).exists():
+            continue
+        out(f"  [нет] {module}")
+        ok = False
     out("")
     out("Проверка пройдена: " + ("всё на месте" if ok else "есть замечания выше"))
     return 0 if ok else 1
